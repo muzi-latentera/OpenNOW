@@ -258,3 +258,14 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }
+
+// CreteOS build: `-PcreteBuild` gives the app its own package and name so it installs beside the
+// official OpenNOW, signed with the local debug key. Kept to this one block so upstream merges cleanly.
+if (providers.gradleProperty("creteBuild").isPresent) {
+    android {
+        defaultConfig.applicationIdSuffix = ".crete"
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
+        // Build-type resources override main, so the label replaces "OpenNOW" without a duplicate.
+        listOf("debug", "release").forEach { sourceSets.getByName(it).res.directories.add("src/crete/res") }
+    }
+}
