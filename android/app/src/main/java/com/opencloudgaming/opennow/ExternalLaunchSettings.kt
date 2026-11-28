@@ -21,7 +21,12 @@ internal object ExternalLaunchSettings {
         fun read(name: String): String? = intent.getStringExtra(name)
             ?: intent.extras?.get(name)?.toString()
             ?: uri?.takeIf { it.isHierarchical }?.let { runCatching { it.getQueryParameter(name) }.getOrNull() }
-        return apply(base, read(RESOLUTION), read(FPS), read(BITRATE_MBPS), read(CODEC), read(HDR))
+        val video = apply(base, read(RESOLUTION), read(FPS), read(BITRATE_MBPS), read(CODEC), read(HDR))
+        val output = read("CreteAudioOutput")?.toIntOrNull()?.takeIf { it > 0 }
+        val input = read("CreteMicrophone")?.toIntOrNull()?.takeIf { it > 0 }
+        if (output == null && input == null) return video
+        val selected = video ?: base
+        return selected.copy(audioOutputDeviceId = output, microphoneDeviceId = input?.toString() ?: selected.microphoneDeviceId)
     }
 
     /** Returns null when nothing valid was given, so the launch keeps the normal path. */
@@ -38,7 +43,12 @@ internal object ExternalLaunchSettings {
         resolution?.trim()?.lowercase()?.let { value ->
             val pixels = parseResolutionPixelsOrNull(value)
             if (pixels != null && pixels.first in 640..7680 && pixels.second in 360..4320) {
-                settings = settings.copy(resolution = "${pixels.first}x${pixels.second}"); changed = true
+                val normalized = "${pixels.first}x${pixels.second}"
+                settings = settings.copy(
+                    resolution = normalized,
+                    aspectRatio = streamAspectRatioForResolution(normalized) ?: settings.aspectRatio,
+                )
+                changed = true
             }
         }
         fps?.trim()?.toIntOrNull()?.takeIf { it in 30..240 }?.let { settings = settings.copy(fps = it); changed = true }

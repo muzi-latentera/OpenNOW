@@ -61,6 +61,10 @@
         android:name="android.hardware.camera.autofocus"
         android:required="false" />
 
+    <queries>
+        <package android:name="io.latent.creteos" />
+    </queries>
+
     <application
         android:name=".OpenNowApplication"
         android:allowBackup="false"

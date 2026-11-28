@@ -6,3 +6,9 @@
 -keepclassmembers class com.opencloudgaming.opennow.** {
     @kotlinx.serialization.Serializable *;
 }
+-keepclassmembers class org.webrtc.audio.JavaAudioDeviceModule {
+    public *** audioOutput;
+}
+-keepclassmembers class org.webrtc.audio.WebRtcAudioTrack {
+    private android.media.AudioTrack audioTrack;
+}

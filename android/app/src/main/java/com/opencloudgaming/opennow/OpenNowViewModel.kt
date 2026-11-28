@@ -493,6 +493,32 @@ internal fun shouldHydrateGameDetails(game: GameInfo): Boolean =
             (game.description.isNullOrBlank() && game.longDescription.isNullOrBlank()))
 
 class OpenNowViewModel(application: Application) : AndroidViewModel(application) {
+    private var creteLaunchToken: String? = null
+    private var creteLaunchStarted = false
+    private val creteStreamReport = CreteStreamReport()
+
+    private fun publishCreteStreamEvent(started: Boolean) {
+        val token = creteLaunchToken ?: return
+        val context = getApplication<Application>()
+        if (started && creteLaunchStarted) return
+        if (started) {
+            creteLaunchStarted = true
+        } else {
+            creteLaunchToken = null
+            creteStreamReport.send(context, token)
+        }
+        val event = Intent("io.latent.creteos.action.GFN_SESSION")
+            .setPackage("io.latent.creteos")
+            .putExtra("sessionToken", token)
+            .putExtra("running", started)
+        context.sendBroadcast(event, CreteStreamReport.PERMISSION)
+        if (!started && creteLaunchStarted) {
+            creteLaunchStarted = false
+            val returnIntent = context.packageManager.getLaunchIntentForPackage("io.latent.creteos")
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            if (returnIntent != null) runCatching { context.startActivity(returnIntent) }
+        }
+    }
     private val openNowApplication = application as OpenNowApplication
     private val http: OkHttpClient = openNowApplication.httpClient
     private val settingsStore = SettingsStore(application)
@@ -3033,6 +3059,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                     skipPrintedWaste,
                     skipStoreChoice = true,
                     skipMembershipNotice = true,
+                    streamSettingsOverride = streamSettingsOverride,
                 )
                 return
             }
@@ -3083,11 +3110,16 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             awaitDeviceCapabilityProbe()
-            val requestedSettings = streamSettingsOverride ?: streamSettingsBeforeDeviceAdjustment()
+            val selectedSettings = streamSettingsOverride ?: state.value.settings.stream
+            val requestedSettings = selectedSettings.eligibleForAndroidLaunch(
+                subscriptionInfo = state.value.subscriptionInfo,
+                fallbackMembershipTier = auth.user.membershipTier,
+                androidTvProfile = androidTvProfile,
+            )
             var settings = requestedSettings.adjustedForDevice(state.value.codecReport)
             prepareSessionReport(
                 gameTitle = game.title,
-                selectedSettings = state.value.settings.stream,
+                selectedSettings = selectedSettings,
                 eligibleSettings = requestedSettings,
                 initialSettings = settings,
             )
@@ -3469,6 +3501,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                 runCatching { sessionRepository.stopSession(auth.tokens.idToken ?: auth.tokens.accessToken, session, streamSettings) }
                     .onSuccess {
                         sessionTimerAnchorStore.clear(session.sessionId)
+                        publishCreteStreamEvent(started = false)
                         recordDebugEvent("stream", "Stopped cloud session ${session.shortDebugId()}")
                     }
                     .onFailure { error -> recordDebugEvent("stream", "Failed to stop cloud session ${session.shortDebugId()} error=${error.debugMessage()}") }
@@ -4044,6 +4077,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateStreamRuntimeStats(stats: StreamRuntimeStats) {
         if (!stats.hasDebugValues()) return
+        if (creteLaunchToken != null) creteStreamReport.sample(stats.fps)
         val now = System.currentTimeMillis()
         ensureSessionReportAccumulator(now)
         val accumulator = streamSessionReportAccumulator
@@ -4082,6 +4116,20 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         retainMeasuredStream(streamSessionReportAccumulator?.finish(System.currentTimeMillis()))
         recordDebugEvent("stream", "Native stream error message=${message.take(DEBUG_EVENT_MESSAGE_LIMIT)} session=${state.value.streamSession?.shortDebugId().orEmpty()}")
         _state.update { it.copy(error = message, streamStatus = "idle", activeStreamSettings = null, launchPhase = "") }
+    }
+
+    /** Keep the visible bitrate independent of OpenNOW's saved profile for externally managed play. */
+    fun changeInStreamBitrate(value: Int) {
+        val override = state.value.activeStreamSettings
+        if (creteLaunchToken != null && override != null) {
+            _state.update { it.copy(activeStreamSettings = it.activeStreamSettings?.copy(maxBitrateMbps = value)) }
+        } else {
+            updateStreamSettings { it.copy(maxBitrateMbps = value) }
+        }
+    }
+
+    internal fun onCreteStreamState(status: String) {
+        if (status == "streaming") publishCreteStreamEvent(started = true)
     }
 
     fun recordNativeStreamState(message: String) {
@@ -4374,10 +4422,13 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
             }.onFailure { error ->
                 if (error is CancellationException) return@onFailure
                 recordDebugEvent("recovery", "Recovery failed error=${error.debugMessage()}")
+                val cloudEnded = shouldForgetActiveSessionAfterResumeFailure(error)
                 val normalizedError = normalizeLaunchError(error, game?.title)
                 _state.update {
                     it.copy(
-                        error = normalizedError,
+                        error = if (cloudEnded && creteLaunchToken != null) null else normalizedError,
+                        activeSession = if (cloudEnded) null else it.activeSession,
+                        streamSession = if (cloudEnded) null else it.streamSession,
                         pendingGfnMembershipActivation = isMissingGfnPlanError(error),
                         streamStatus = "idle",
                         activeStreamSettings = null,
@@ -4389,6 +4440,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                         page = returnPage,
                     )
                 }
+                if (cloudEnded) publishCreteStreamEvent(started = false)
             }
         }
     }
@@ -4431,15 +4483,15 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         )
         // Optional one-session video settings from the launcher (see ExternalLaunchSettings).
         // They pass the same membership checks as saved settings, so they never exceed the plan.
-        val sessionSettings = ExternalLaunchSettings.fromIntent(intent, state.value.settings.stream)?.let { requested ->
-            val snapshot = state.value
-            requested.eligibleForAndroidLaunch(
-                subscriptionInfo = snapshot.subscriptionInfo,
-                fallbackMembershipTier = snapshot.authSession?.user?.membershipTier,
-                androidTvProfile = androidTvProfile,
-            )
-        }
-        play(game, streamSettingsOverride = sessionSettings)
+        val sessionSettings = ExternalLaunchSettings.fromIntent(intent, state.value.settings.stream)
+        if (state.value.streamStatus != "idle" || launchJob?.isActive == true) return
+        creteLaunchToken = intent.getStringExtra("CreteSessionToken")
+            ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && getApplication<Application>().packageName.endsWith(".crete") }
+        creteLaunchStarted = false
+        creteStreamReport.reset()
+        val requestedVariant = game.variants.firstOrNull { it.id == id }
+        play(requestedVariant?.let { game.withSelectedVariant(it.id) } ?: game,
+            skipStoreChoice = requestedVariant != null, streamSettingsOverride = sessionSettings)
     }
 
     private fun extractExternalLaunchId(intent: Intent): String? {

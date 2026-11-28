@@ -1184,6 +1184,7 @@ internal fun StreamScreen(
                     gameTitle = game?.title ?: stringResource(R.string.settings_section_stream),
                     status = (state.queuePosition?.let { "Queue $it" } ?: streamState).takeUnless(::shouldHideStreamStatusText),
                     settings = state.settings,
+                    sessionBitrateMbps = state.activeStreamSettings?.maxBitrateMbps ?: state.settings.stream.maxBitrateMbps,
                     tvProfile = tvProfile,
                     touchControlsVisible = touchControlsVisible,
                     builtInGameTouchSupported = builtInGameTouchSupported,
@@ -1455,7 +1456,7 @@ internal fun StreamScreen(
                     },
                     onStretchToFitToggle = viewModel::setStretchStreamToFit,
                     onMaxBitrateChange = { value ->
-                        viewModel.updateStreamSettings { s -> s.copy(maxBitrateMbps = value) }
+                        viewModel.changeInStreamBitrate(value)
                         // Preserve the active WSS/ICE transport. The new b=AS ceiling is queued for
                         // the next legitimate offer because replacing a healthy transport here can
                         // strand the allocated cloud session on a stale signaling endpoint.

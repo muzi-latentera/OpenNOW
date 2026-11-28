@@ -742,6 +742,7 @@ internal fun StreamControlsPanel(
     gameTitle: String,
     status: String?,
     settings: AppSettings,
+    sessionBitrateMbps: Int,
     tvProfile: Boolean,
     touchControlsVisible: Boolean,
     builtInGameTouchSupported: Boolean,
@@ -1086,7 +1087,7 @@ internal fun StreamControlsPanel(
                         }
                         ControlSliderRow(
                             label = stringResource(R.string.settings_bitrate),
-                            value = settings.stream.maxBitrateMbps.toFloat(),
+                            value = sessionBitrateMbps.toFloat(),
                             min = 1f,
                             max = 150f,
                             step = 1f,

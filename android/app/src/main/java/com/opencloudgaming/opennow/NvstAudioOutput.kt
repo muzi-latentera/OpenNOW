@@ -12,6 +12,7 @@ import java.nio.ByteOrder
 internal class NvstAudioOutput(
     private val lowLatencyGameAudio: Boolean,
     private val recordingAudio: (ByteBuffer) -> Unit,
+    preferredDevice: android.media.AudioDeviceInfo? = null,
 ) {
     private val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
     private val track: AudioTrack
@@ -43,6 +44,7 @@ internal class NvstAudioOutput(
                 }
                 .build()
             check(openedTrack.state == AudioTrack.STATE_INITIALIZED) { "NVST audio output unavailable" }
+            preferredDevice?.let { openedTrack.setPreferredDevice(it) }
             openedTrack.play()
             track = openedTrack
         } catch (error: Exception) {
@@ -127,4 +129,10 @@ internal class NvstAudioOutput(
             try { codec.release() } finally { track.release() }
         }
     }
+}
+
+internal fun findStreamAudioDevice(context: android.content.Context, direction: Int, id: Int?): android.media.AudioDeviceInfo? {
+    if (id == null) return null
+    return context.getSystemService(android.media.AudioManager::class.java)?.getDevices(direction)
+        ?.firstOrNull { it.id == id }
 }

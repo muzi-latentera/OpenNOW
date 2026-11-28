@@ -83,7 +83,6 @@ import org.webrtc.VideoCodecInfo
 import org.webrtc.VideoDecoder
 import org.webrtc.VideoDecoderFactory
 import org.webrtc.VideoTrack
-import org.webrtc.audio.AudioDeviceModule
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.net.InetAddress
 import java.nio.ByteBuffer
@@ -247,7 +246,6 @@ class NativeStreamClient(
     private val onControllerMouseAssistChanged: (Boolean) -> Unit = {},
 ) : TouchOverlayInput {
     private val appContext = context.applicationContext
-    private val creteStreamReport = CreteStreamReport()
     private val wifiPerformance = StreamWifiPerformanceLock(appContext)
     private val initialAndroidTvProfile = isAndroidTvProfile(appContext)
     private val eglBase: EglBase = EglBase.create()
@@ -265,7 +263,7 @@ class NativeStreamClient(
     private val inputScope = CoroutineScope(SupervisorJob() + inputExecutor.asCoroutineDispatcher())
     private val inputEncoder = InputEncoder()
     private var physicalInputSettings = PhysicalInputSettings()
-    private val audioDeviceModule: AudioDeviceModule =
+    private val audioDeviceModule: JavaAudioDeviceModule =
         JavaAudioDeviceModule.builder(appContext)
             .setUseLowLatency(shouldUseLowLatencyStreamAudio(Build.VERSION.SDK_INT, lowLatencyGameAudio))
             .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
@@ -280,6 +278,10 @@ class NativeStreamClient(
             .setUseStereoOutput(true)
             .setUseHardwareAcousticEchoCanceler(true)
             .setUseHardwareNoiseSuppressor(true)
+            .setAudioTrackStateCallback(object : JavaAudioDeviceModule.AudioTrackStateCallback {
+                override fun onWebRtcAudioTrackStart() { applyPreferredStreamOutput() }
+                override fun onWebRtcAudioTrackStop() = Unit
+            })
             .setAudioTrackErrorCallback(
                 object : JavaAudioDeviceModule.AudioTrackErrorCallback {
                     override fun onWebRtcAudioTrackInitError(errorMessage: String?) {
@@ -1001,6 +1003,8 @@ class NativeStreamClient(
         physicalInputSettings = physicalInput.normalized()
         this.session = session
         this.settings = settings
+        audioDeviceModule.setPreferredInputDevice(findStreamAudioDevice(
+            appContext, android.media.AudioManager.GET_DEVICES_INPUTS, settings.microphoneDeviceId.toIntOrNull()))
         transportGeneration += 1
         reconnectAttempts = 0
         transientSignalingFailures = 0
@@ -1040,8 +1044,19 @@ class NativeStreamClient(
         updateControllerMouseLoop()
     }
 
+    private fun applyPreferredStreamOutput() {
+        val id = settings.audioOutputDeviceId ?: return
+        val device = findStreamAudioDevice(appContext, android.media.AudioManager.GET_DEVICES_OUTPUTS, id) ?: return
+        // WebRTC 144 owns its AudioTrack and exposes a start callback. Route only that player track.
+        val applied = runCatching {
+            val owner = JavaAudioDeviceModule::class.java.getField("audioOutput").get(audioDeviceModule)
+            val field = owner.javaClass.getDeclaredField("audioTrack").apply { isAccessible = true }
+            (field.get(owner) as? android.media.AudioTrack)?.setPreferredDevice(device) == true
+        }.getOrDefault(false)
+        if (!applied) recordStreamDiagnostic("Android did not accept the selected stream audio output")
+    }
+
     fun stop() {
-        creteStreamReport.send(appContext)
         stopStreamRecording()
         stopControllerMouseLoop()
         transportGeneration += 1
@@ -3538,7 +3553,6 @@ class NativeStreamClient(
     private fun PeerConnection.IceConnectionState.toIceStatusLabel(): String = "ICE_${name}"
 
     private fun emitStats(stats: StreamRuntimeStats) {
-        creteStreamReport.sample(stats.fps)
         scope.launch { onStats(stats) }
     }
 

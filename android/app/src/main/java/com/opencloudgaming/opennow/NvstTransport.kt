@@ -161,7 +161,7 @@ internal object NvstBridge {
 /** Video/negotiation and audio have independent workers; both finish before codec release. */
 @Keep
 internal class NvstTransport(
-    context: android.content.Context,
+    private val context: android.content.Context,
     private val session: SessionInfo,
     private val settings: StreamSettings,
     private val lowLatencyGameAudio: Boolean,
@@ -315,7 +315,8 @@ internal class NvstTransport(
             audioOperation {
                 val output = audio ?: run {
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
-                    NvstAudioOutput(lowLatencyGameAudio, recordingAudio).also {
+                    NvstAudioOutput(lowLatencyGameAudio, recordingAudio, findStreamAudioDevice(context,
+                        android.media.AudioManager.GET_DEVICES_OUTPUTS, settings.audioOutputDeviceId)).also {
                         audio = it
                         NativeInputDiagnostics.addRetained("nvst.audio-worker", "NVST audio independentWorker=true pollMs=5 queuePackets=8")
                     }

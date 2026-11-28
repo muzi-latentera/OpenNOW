@@ -410,7 +410,7 @@ private fun buildSessionDowngrades(
             SessionReportFinding(
                 reasonCode = "account_session_limit",
                 title = "Account or session limit",
-                detail = "Your saved ${profileSummary(selected)} profile was limited to ${profileSummary(eligible)} before launch based on the features available to this session.",
+                detail = "The ${profileSummary(selected)} request was limited to ${profileSummary(eligible)} before launch based on the features available to this session.",
                 kind = SessionReportFindingKind.Warning,
             ),
         )

@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
             pendingExternalLaunchIntent?.let(::handleExternalLaunchIntent)
             pendingExternalLaunchIntent = null
             viewModel.screenState.collect { state ->
+                viewModel.onCreteStreamState(state.streamStatus)
                 requestQueueNotificationPermissionIfNeeded(state)
                 queueStatusNotifier.update(state)
                 streamKeepAliveNotifier.update(state)

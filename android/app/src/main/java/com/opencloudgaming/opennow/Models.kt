@@ -234,6 +234,7 @@ data class StreamSettings(
     val streamSharpeningAmount: Float = 0.25f,
     val microphoneMode: MicrophoneMode = MicrophoneMode.Disabled,
     val microphoneDeviceId: String = "",
+    @kotlinx.serialization.Transient val audioOutputDeviceId: Int? = null,
     val mouseScrollSensitivity: Int = 30,
     /** 0 selects the recorder's resolution/FPS-based automatic bitrate. */
     val recordingBitrateMbps: Int = 0,
