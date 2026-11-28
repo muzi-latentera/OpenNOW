@@ -247,6 +247,7 @@ class NativeStreamClient(
     private val onControllerMouseAssistChanged: (Boolean) -> Unit = {},
 ) : TouchOverlayInput {
     private val appContext = context.applicationContext
+    private val creteStreamReport = CreteStreamReport()
     private val wifiPerformance = StreamWifiPerformanceLock(appContext)
     private val initialAndroidTvProfile = isAndroidTvProfile(appContext)
     private val eglBase: EglBase = EglBase.create()
@@ -1040,6 +1041,7 @@ class NativeStreamClient(
     }
 
     fun stop() {
+        creteStreamReport.send(appContext)
         stopStreamRecording()
         stopControllerMouseLoop()
         transportGeneration += 1
@@ -3536,6 +3538,7 @@ class NativeStreamClient(
     private fun PeerConnection.IceConnectionState.toIceStatusLabel(): String = "ICE_${name}"
 
     private fun emitStats(stats: StreamRuntimeStats) {
+        creteStreamReport.sample(stats.fps)
         scope.launch { onStats(stats) }
     }
 
