@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -140,6 +141,16 @@ internal fun StreamScreen(
     var streamGuideStep by remember(session?.sessionId) { mutableStateOf(StreamGuideStep.OpenControls) }
     var statsVisible by remember(state.settings.showStatsOnLaunch) { mutableStateOf(state.settings.showStatsOnLaunch) }
     var streamStats by remember { mutableStateOf(StreamRuntimeStats()) }
+    val counterLevel by remember(context) { CreteFrameCounter.levels(context) }.collectAsStateWithLifecycle()
+    var counterSampleAt by remember { mutableLongStateOf(0L) }
+    var counterFresh by remember { mutableStateOf(false) }
+    LaunchedEffect(counterLevel, counterSampleAt) {
+        counterFresh = counterLevel > 0 && counterSampleAt > 0L
+        if (counterFresh) {
+            delay(3_000L)
+            counterFresh = false
+        }
+    }
     var networkNotice by remember(session?.sessionId) { mutableStateOf<StreamNetworkWarning?>(null) }
     var networkNoticeSequence by remember(session?.sessionId) { mutableIntStateOf(0) }
     val networkWarningGate = remember(session?.sessionId) { StreamNetworkWarningGate() }
@@ -393,6 +404,7 @@ internal fun StreamScreen(
             },
             onStats = {
                 streamStats = it
+                if (counterLevel > 0 && it.fps?.let { fps -> fps in 1..1000 } == true) counterSampleAt = android.os.SystemClock.elapsedRealtime()
                 viewModel.updateStreamRuntimeStats(it)
             },
             onControllerMouseAssistChanged = {
@@ -926,6 +938,19 @@ internal fun StreamScreen(
                 vibrationEnabled = state.settings.vibrationEnabled,
                 hapticsOutput = state.settings.hapticsOutput,
             )
+            if (streamReady && !state.androidPictureInPictureActive && counterLevel > 0 && counterFresh) {
+                streamStats.fps?.takeIf { it in 1..1000 }?.let { fps ->
+                    Text(
+                        text = "$fps FPS",
+                        color = Color(0xfff2efe5),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                            .background(Color(0xeb0c0f14), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
             val topNoticePadding = if (
                 statsVisible && statusMaxX > 0f &&
                 statusX in (statusMaxX * 0.25f)..(statusMaxX * 0.75f) && statusY < 48f

@@ -45,6 +45,8 @@ android {
 
     defaultConfig {
         applicationId = "com.opencloudgaming.opennow"
+        manifestPlaceholders["creteFpsCounterEnabled"] = "false"
+        manifestPlaceholders["creteFpsCounterLevels"] = "0"
         minSdk = 24
         // Android 17
         // target changes are audited; LAN access is permission-gated at its feature boundary.
@@ -264,6 +266,8 @@ dependencies {
 if (providers.gradleProperty("creteBuild").isPresent) {
     android {
         defaultConfig.applicationIdSuffix = ".crete"
+        defaultConfig.manifestPlaceholders["creteFpsCounterEnabled"] = "true"
+        defaultConfig.manifestPlaceholders["creteFpsCounterLevels"] = "1"
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
         // Build-type resources override main, so the label replaces "OpenNOW" without a duplicate.
         listOf("debug", "release").forEach { sourceSets.getByName(it).res.directories.add("src/crete/res") }

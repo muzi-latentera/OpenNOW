@@ -78,6 +78,13 @@
         android:roundIcon="@drawable/opennow_icon"
         android:supportsRtl="true"
         android:theme="@style/Theme.OpenNOW">
+        <meta-data android:name="io.latent.creteos.FPS_COUNTER_LEVELS" android:value="${creteFpsCounterLevels}" />
+        <receiver android:name=".CreteFrameCounterReceiver"
+            android:enabled="${creteFpsCounterEnabled}"
+            android:exported="true"
+            android:permission="io.latent.creteos.permission.STREAM_STATS">
+            <intent-filter><action android:name="io.latent.creteos.action.FRAME_COUNTER" /></intent-filter>
+        </receiver>
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${storeAdMobAppId}" />
