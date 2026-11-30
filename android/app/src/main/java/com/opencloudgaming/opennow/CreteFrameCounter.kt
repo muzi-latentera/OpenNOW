@@ -33,7 +33,7 @@ class CreteFrameCounterReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != "io.latent.creteos.action.FRAME_COUNTER" || !isOrderedBroadcast) return
         val requested = intent.getIntExtra(LEVEL, -1)
-        if (requested in 0..1) CreteFrameCounter.set(context, requested)
+        if (requested in 0..2) CreteFrameCounter.set(context, requested)
         resultCode = CreteFrameCounter.levels(context).value
     }
 }

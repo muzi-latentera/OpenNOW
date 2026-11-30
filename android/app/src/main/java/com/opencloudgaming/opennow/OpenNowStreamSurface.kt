@@ -141,6 +141,7 @@ internal fun StreamScreen(
     var streamGuideStep by remember(session?.sessionId) { mutableStateOf(StreamGuideStep.OpenControls) }
     var statsVisible by remember(state.settings.showStatsOnLaunch) { mutableStateOf(state.settings.showStatsOnLaunch) }
     var streamStats by remember { mutableStateOf(StreamRuntimeStats()) }
+    var fpsSamples by remember { mutableStateOf(listOf<Int>()) }
     val counterLevel by remember(context) { CreteFrameCounter.levels(context) }.collectAsStateWithLifecycle()
     var counterSampleAt by remember { mutableLongStateOf(0L) }
     var counterFresh by remember { mutableStateOf(false) }
@@ -404,7 +405,10 @@ internal fun StreamScreen(
             },
             onStats = {
                 streamStats = it
-                if (counterLevel > 0 && it.fps?.let { fps -> fps in 1..1000 } == true) counterSampleAt = android.os.SystemClock.elapsedRealtime()
+                it.fps?.takeIf { fps -> fps in 1..1000 }?.let { fps ->
+                    fpsSamples = (fpsSamples + fps).takeLast(300)
+                    if (counterLevel > 0) counterSampleAt = android.os.SystemClock.elapsedRealtime()
+                }
                 viewModel.updateStreamRuntimeStats(it)
             },
             onControllerMouseAssistChanged = {
@@ -940,8 +944,13 @@ internal fun StreamScreen(
             )
             if (streamReady && !state.androidPictureInPictureActive && counterLevel > 0 && counterFresh) {
                 streamStats.fps?.takeIf { it in 1..1000 }?.let { fps ->
+                    val low = if (counterLevel >= 2 && fpsSamples.size >= 10)
+                        fpsSamples.sorted()[((fpsSamples.size / 100) - 1).coerceAtLeast(0)] else null
+                    val frameMs = 1000.0 / fps
+                    val label = if (low != null) String.format(java.util.Locale.US, "%d FPS  ·  1%% %d  ·  %.1f ms", fps, low, frameMs)
+                        else "$fps FPS"
                     Text(
-                        text = "$fps FPS",
+                        text = label,
                         color = Color(0xfff2efe5),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,

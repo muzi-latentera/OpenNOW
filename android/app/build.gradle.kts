@@ -267,7 +267,7 @@ if (providers.gradleProperty("creteBuild").isPresent) {
     android {
         defaultConfig.applicationIdSuffix = ".crete"
         defaultConfig.manifestPlaceholders["creteFpsCounterEnabled"] = "true"
-        defaultConfig.manifestPlaceholders["creteFpsCounterLevels"] = "1"
+        defaultConfig.manifestPlaceholders["creteFpsCounterLevels"] = "2"
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
         // Build-type resources override main, so the label replaces "OpenNOW" without a duplicate.
         listOf("debug", "release").forEach { sourceSets.getByName(it).res.directories.add("src/crete/res") }
