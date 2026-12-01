@@ -1003,8 +1003,11 @@ class NativeStreamClient(
         physicalInputSettings = physicalInput.normalized()
         this.session = session
         this.settings = settings
-        audioDeviceModule.setPreferredInputDevice(findStreamAudioDevice(
-            appContext, android.media.AudioManager.GET_DEVICES_INPUTS, settings.microphoneDeviceId.toIntOrNull()))
+        // WebRTC's JavaAudioDeviceModule dereferences the device without a null check; only set a
+        // preference when this device actually exists (a stale/absent mic ID used to crash launch).
+        findStreamAudioDevice(
+            appContext, android.media.AudioManager.GET_DEVICES_INPUTS, settings.microphoneDeviceId.toIntOrNull()
+        )?.let { audioDeviceModule.setPreferredInputDevice(it) }
         transportGeneration += 1
         reconnectAttempts = 0
         transientSignalingFailures = 0
