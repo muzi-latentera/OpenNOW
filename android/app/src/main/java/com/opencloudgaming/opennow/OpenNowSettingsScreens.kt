@@ -439,7 +439,7 @@ internal fun SettingsScreen(
                 presets = state.settings.touchControlPresets,
                 gyroscopeAvailable = remember { hasMobileGyroscope(touchSettingsContext) },
                 onChange = { viewModel.updateSettings(state.settings.copy(androidTouch = it)) },
-                onPresetsChange = { viewModel.updateSettings(state.settings.copy(touchControlPresets = it)) },
+                onPresetsChange = viewModel::updateTouchPresets,
                 onBack = { selectedCategory = null },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -1450,6 +1450,11 @@ private fun SettingsContent(
                     }
                 }
                 SettingSwitch(stringResource(R.string.stream_panel_finger_mouse), settings.androidTouch.mousePad) { enabled -> viewModel.updateSettings(settings.copy(androidTouch = settings.androidTouch.copy(mousePad = enabled))) }
+                SettingSwitch(
+                    stringResource(R.string.stream_mouse_button_drag),
+                    settings.androidTouch.mouseButtonDragEnabled,
+                    onCheckedChange = viewModel::setMouseButtonDragEnabled,
+                )
                 if (settings.androidTouch.mousePad) {
                     TouchMouseSensitivitySlider(settings.stream) { value ->
                         viewModel.updateStreamSettings { it.copy(touchMouseSensitivity = value) }

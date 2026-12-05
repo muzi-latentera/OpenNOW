@@ -65,6 +65,7 @@ internal fun OnScreenControlsSettings(
     onVisibilityChange: (Boolean) -> Unit = { onChange(touch.copy(enabled = it)) },
     onModeChange: (Boolean) -> Unit = { onChange(touch.copy(keyboardModeEnabled = it)) },
     onEditLayout: (() -> Unit)? = null,
+    gameLayouts: (@Composable () -> Unit)? = null,
     headerActions: @Composable RowScope.() -> Unit = {},
     additionalSettings: @Composable () -> Unit = {},
     notice: @Composable () -> Unit = {},
@@ -143,6 +144,7 @@ internal fun OnScreenControlsSettings(
                                 item {
                                     ControlSwitchRow(stringResource(R.string.controls_show), controlsVisible, onVisibilityChange)
                                 }
+                                if (gameLayouts != null) item { gameLayouts() }
                                 item {
                                     ControlSection(stringResource(R.string.controls_section_input)) {
                                         ControlNavigationRow(
@@ -187,6 +189,13 @@ internal fun OnScreenControlsSettings(
                                     ControlActionRow(
                                         stringResource(R.string.keyboard_overlay_add_button), stringResource(R.string.controls_add),
                                         onClick = { pickerOpen = true }, enabled = touch.keyboardButtons.size < MAX_KEYBOARD_OVERLAY_BUTTONS,
+                                    )
+                                }
+                                item {
+                                    ControlSwitchRow(
+                                        label = stringResource(R.string.stream_mouse_button_drag),
+                                        checked = touch.mouseButtonDragEnabled,
+                                        onCheckedChange = { onChange(touch.copy(mouseButtonDragEnabled = it)) },
                                     )
                                 }
                                 if (onEditLayout != null) item {

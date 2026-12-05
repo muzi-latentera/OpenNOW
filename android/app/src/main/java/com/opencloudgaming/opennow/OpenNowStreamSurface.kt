@@ -8,7 +8,6 @@ import android.os.Build
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.PointerIcon
-import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -123,6 +122,12 @@ internal fun StreamScreen(
     val gyroscopeAvailable = remember(context) { hasMobileGyroscope(context) }
     val session = state.streamSession
     val game = state.streamGame
+    val gameLayoutKey = game?.touchLayoutKey()
+    val gameLayouts = state.settings.gameTouchLayouts[gameLayoutKey]
+    val activeTouchLayout = gameLayouts?.selected
+    val touchSettings = remember(state.settings.androidTouch, activeTouchLayout) {
+        state.settings.touchSettingsFor(activeTouchLayout)
+    }
     val sessionStartBatteryPercent = rememberSessionStartBatteryPercent(session?.sessionId)
     var streamState by remember { mutableStateOf("Preparing") }
     var initialVideoFrameRendered by remember(session?.sessionId) { mutableStateOf(false) }
@@ -135,7 +140,7 @@ internal fun StreamScreen(
     var keyboardValue by remember(session?.sessionId) { mutableStateOf(TextFieldValue()) }
     var keyboardSyncedText by remember(session?.sessionId) { mutableStateOf<String?>(null) }
     var audioMuted by remember { mutableStateOf(false) }
-    var touchLayoutEditing by remember { mutableStateOf(false) }
+    var touchLayoutEditing by remember(gameLayoutKey, activeTouchLayout?.id) { mutableStateOf(false) }
     var statusBarDragging by remember(session?.sessionId) { mutableStateOf(false) }
     var streamGuideOpen by remember(session?.sessionId) { mutableStateOf(false) }
     var streamGuideStep by remember(session?.sessionId) { mutableStateOf(StreamGuideStep.OpenControls) }
@@ -243,16 +248,7 @@ internal fun StreamScreen(
         audioController.playButtonTone(buttonToneEnabled)
     }
     val launchStreamSettings = state.activeStreamSettings ?: state.settings.stream
-    // activeStreamSettings tracks the transport profile and can deliberately
-    // change during safe-codec recovery. Keep the original launch profile so
-    // requested, server-selected, decoded, and recovery modes remain distinct.
-    val requestedStreamSettings = remember(session?.sessionId) {
-        state.settings.stream.eligibleForAndroidLaunch(
-            subscriptionInfo = state.subscriptionInfo,
-            fallbackMembershipTier = state.authSession?.user?.membershipTier,
-            androidTvProfile = tvProfile,
-        )
-    }
+    val requestedStreamSettings = viewModel.requestedStreamSettingsForActiveSession(launchStreamSettings)
     val microphoneRequested = launchStreamSettings.microphoneMode != MicrophoneMode.Disabled
     val initialMicrophonePermissionGranted = remember(session?.sessionId, microphoneRequested) {
         !microphoneRequested ||
@@ -329,6 +325,7 @@ internal fun StreamScreen(
         // gesture into the game or retarget its trailing event into the newly opened menu.
         NativeStreamInputRouter.setStreamUiActive(true)
         keyboardOpen = false
+        touchLayoutEditing = false
         exitConfirmOpen = false
         physicalControllerPromptOpen = false
         inputModePromptOpen = null
@@ -354,11 +351,18 @@ internal fun StreamScreen(
     val streamOverlayOpen = controlsOpen || exitConfirmOpen || keyboardOpen || streamGuideOpen ||
         physicalControllerPromptOpen || inputModePromptOpen != null || touchLayoutEditing || statusBarDragging
     val streamKeyboardImeVisible = keyboardOpen && WindowInsets.ime.getBottom(density) > 0
+    val directClickEnabled = state.settings.androidTouch.mouseDirectClick && touchInputEnabled
     val externalMousePointerCaptureActive = shouldEnableExternalMousePointerCapture(
         streamReady = streamReady,
         streamOverlayOpen = streamOverlayOpen,
         pointerLockEnabled = state.settings.externalMousePointerLock,
+        directClickEnabled = directClickEnabled,
     )
+    DisposableEffect(activity, externalMousePointerCaptureActive) {
+        val host = activity as? MainActivity
+        host?.setExternalMousePointerCaptureEnabled(externalMousePointerCaptureActive)
+        onDispose { host?.setExternalMousePointerCaptureEnabled(false) }
+    }
     val handleStreamBack = {
         when {
             streamGuideOpen && streamGuideStep == StreamGuideStep.OpenControls -> openControls("guide-back")
@@ -371,6 +375,7 @@ internal fun StreamScreen(
             keyboardOpen -> keyboardOpen = false
             inputModePromptOpen != null -> inputModePromptOpen = null
             physicalControllerPromptOpen -> physicalControllerPromptOpen = false
+            touchLayoutEditing -> touchLayoutEditing = false
             controlsOpen -> controlsOpen = false
             statusBarDragging -> {
                 statusBarDragging = false
@@ -401,6 +406,7 @@ internal fun StreamScreen(
                 viewModel.recoverStreamSession(it)
             },
             onFirstVideoFrameRendered = {
+                viewModel.markStreamVideoRecovered()
                 markInitialVideoFrameRendered()
             },
             onStats = {
@@ -551,16 +557,12 @@ internal fun StreamScreen(
 
     val latestStreamUiState by rememberUpdatedState(state)
     DisposableEffect(Unit) {
-        val decor = activity?.window?.decorView
         NativeStreamInputRouter.attach(client)
         NativeStreamInputRouter.setAndroidTvProfile(tvProfile)
         onDispose {
             NativeInputDiagnostics.addRetained("stream.screen.dispose",
                 "stream screen disposed page=${latestStreamUiState.page} status=${latestStreamUiState.streamStatus} " +
                     "changingConfigurations=${activity?.isChangingConfigurations} finishing=${activity?.isFinishing}")
-            if (Build.VERSION.SDK_INT >= 26) {
-                decor?.let(AndroidPointerCapture::release)
-            }
             NativeStreamInputRouter.clearUiTouchPassthroughBounds()
             NativeStreamInputRouter.clearStreamPanelTouchPassthroughBounds()
             NativeStreamInputRouter.setControllerKeyboardHandler(null)
@@ -754,47 +756,59 @@ internal fun StreamScreen(
     // setTouchMouseEnabled during PiP, but external mouse and touchpad events reach direct click
     // through their own path and would otherwise be mapped against the tiny PiP window.
     LaunchedEffect(
-        state.settings.androidTouch.mouseDirectClick,
+        directClickEnabled,
         state.settings.androidTouch.experimentalSlideDirectClick,
-        touchInputEnabled,
     ) {
         NativeStreamInputRouter.setMouseDirectClick(
-            state.settings.androidTouch.mouseDirectClick && touchInputEnabled,
+            directClickEnabled,
             experimentalSlideDirectClick = state.settings.androidTouch.experimentalSlideDirectClick,
         )
     }
+    val nativeTouchRoutingEnabled = streamReady && touchInputEnabled && nativeTouchActive
+    val fingerDirectClickEnabled = touchMouseActive && state.settings.androidTouch.mouseDirectClick && !keyboardModeEnabled
     LaunchedEffect(
+        session?.sessionId,
         streamReady,
-        touchInputEnabled,
-        nativeTouchActive,
-        physicalMouseConnected,
-        state.streamGame?.id,
+        launchInputMode,
+        streamInputMode,
+        nativeTouchRoutingEnabled,
+        touchMouseActive,
+        fingerDirectClickEnabled,
+        virtualGamepadVisible,
+        keyboardModeEnabled,
+        streamOverlayOpen,
     ) {
+        if (streamReady) {
+            NativeInputDiagnostics.addRetained(
+                "stream.input-routing",
+                "Stream input provisioning=$launchInputMode current=$streamInputMode nativeTouch=$nativeTouchRoutingEnabled " +
+                    "touchMouse=$touchMouseActive fingerDirectClick=$fingerDirectClickEnabled " +
+                    "virtualGamepad=$virtualGamepadVisible keyboardOverlay=$keyboardModeEnabled streamUi=$streamOverlayOpen",
+            )
+        }
+    }
+    LaunchedEffect(nativeTouchRoutingEnabled, streamReady, physicalMouseConnected, state.streamGame?.id) {
         val activeGame = state.streamGame
-        val enabled = streamReady && touchInputEnabled && nativeTouchActive
-        NativeStreamInputRouter.setNativeTouchEnabled(enabled)
+        NativeStreamInputRouter.setNativeTouchEnabled(nativeTouchRoutingEnabled)
         // Records what the catalog says about this game even when we leave touch off, so the fixed
         // list in NativeTouchGames.kt can be filled in — and eventually retired — from real data.
         if (activeGame != null && streamReady) {
             NativeInputDiagnostics.add(
                 nativeTouchDiagnostics(
                     game = activeGame,
-                    enabled = enabled,
+                    enabled = nativeTouchRoutingEnabled,
                     physicalMouseConnected = physicalMouseConnected,
                 ),
             )
         }
     }
 
-    LaunchedEffect(touchMouseActive, nativeTouchActive, streamReady, touchInputEnabled, controlsOpen, exitConfirmOpen, keyboardOpen, streamGuideOpen) {
+    LaunchedEffect(touchMouseActive, nativeTouchActive, directClickEnabled, streamReady, touchInputEnabled, streamOverlayOpen) {
         NativeStreamInputRouter.setCaptureAllTouch(
             streamReady &&
                 touchInputEnabled &&
-                (touchMouseActive || nativeTouchActive) &&
-                !controlsOpen &&
-                !exitConfirmOpen &&
-                !keyboardOpen &&
-                !streamGuideOpen,
+                (touchMouseActive || nativeTouchActive || directClickEnabled) &&
+                !streamOverlayOpen,
         )
     }
     DisposableEffect(Unit) {
@@ -862,23 +876,32 @@ internal fun StreamScreen(
     LaunchedEffect(client, state.settings.physicalInput) {
         client.updatePhysicalInputSettings(state.settings.physicalInput)
     }
-    val activeStreamMode = activeStreamModeStatus(
-        requestedSettings = requestedStreamSettings,
-        transportSettings = launchStreamSettings,
-        decodedResolution = streamStats.resolution,
-        serverNegotiatedResolution = session?.monitorSnapshot?.returnedResolution
-            ?: session?.negotiatedStreamProfile?.resolution,
-        serverFinalSelectedResolution = session?.monitorSnapshot?.finalSelectedResolution,
-        resumedSession = state.resumedStreamSession,
-        recoveryReason = videoTransportFallbackReason,
-    )
-    LaunchedEffect(
-        session?.sessionId,
-        streamReady,
-        activeStreamMode,
+    val serverNegotiatedResolution = session?.monitorSnapshot?.returnedResolution
+        ?: session?.negotiatedStreamProfile?.resolution
+    val serverFinalSelectedResolution = session?.monitorSnapshot?.finalSelectedResolution
+    val decodedResolution = streamStats.resolution
+    val activeStreamMode = remember(
+        requestedStreamSettings,
+        launchStreamSettings,
+        decodedResolution,
+        serverNegotiatedResolution,
+        serverFinalSelectedResolution,
+        state.resumedStreamSession,
+        videoTransportFallbackReason,
     ) {
-        if (streamReady && activeStreamMode != null) {
-            viewModel.recordActiveStreamMode(activeStreamMode)
+        activeStreamModeStatus(
+            requestedSettings = requestedStreamSettings,
+            transportSettings = launchStreamSettings,
+            decodedResolution = decodedResolution,
+            serverNegotiatedResolution = serverNegotiatedResolution,
+            serverFinalSelectedResolution = serverFinalSelectedResolution,
+            resumedSession = state.resumedStreamSession,
+            recoveryReason = videoTransportFallbackReason,
+        )
+    }
+    LaunchedEffect(session?.sessionId, state.streamStatus, decodedResolution, activeStreamMode, videoTransportFallbackReason) {
+        if (state.streamStatus == "streaming" && decodedResolution != null && activeStreamMode != null) {
+            viewModel.recordActiveStreamMode(activeStreamMode, videoTransportFallbackReason)
         }
     }
     LaunchedEffect(streamReady, streamStats) {
@@ -929,7 +952,6 @@ internal fun StreamScreen(
                     ?: session.negotiatedStreamProfile?.resolution,
                 serverFinalSelectedResolution = session.monitorSnapshot?.finalSelectedResolution,
                 hideExternalMousePointer = shouldHideExternalMousePointer(streamReady, streamOverlayOpen),
-                captureExternalMousePointer = externalMousePointerCaptureActive,
                 touchMouseEnabled =
                     touchMouseActive,
                 pinchZoomEnabled = streamPinchZoomEnabled(
@@ -937,7 +959,6 @@ internal fun StreamScreen(
                     touchControllerVisible = touchControlsVisible,
                 ),
                 externalMouseRoot = activity?.window?.decorView,
-                onMouseCaptureInput = { (activity as? MainActivity)?.enforceStreamSystemUiFromInput() },
                 stretchToFit = stretchToFit,
                 vibrationEnabled = state.settings.vibrationEnabled,
                 hapticsOutput = state.settings.hapticsOutput,
@@ -1025,82 +1046,35 @@ internal fun StreamScreen(
             }
             MobileGyroscopeAim(
                 client = client,
-                settings = state.settings.androidTouch,
+                settings = touchSettings,
                 active = streamReady && touchControlsVisible && !streamOverlayOpen && !keyboardModeEnabled,
             )
-            if (networkNotice != null || activeStreamMode != null) {
-                Column(
+            networkNotice?.let { notice ->
+                StreamNetworkQualityNotice(
+                    notice,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = (topNoticePadding + if (recordingPhase == StreamRecorderPhase.Recording) 42 else 0).dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    networkNotice?.let { StreamNetworkQualityNotice(it) }
-                    activeStreamMode?.let { status ->
-                        ActiveStreamModePill(
-                            status = status,
-                            recoveryReason = videoTransportFallbackReason,
-                            bugReportSubmission = state.bugReportSubmission,
-                            bugReportVersionCheck = state.bugReportVersionCheck,
-                            update = state.androidUpdate,
-                            onBugReportSubmit = viewModel::submitBugReport,
-                            onBugReportReset = viewModel::resetBugReportSubmission,
-                            onBugReportVersionCheck = viewModel::verifyBugReportVersion,
-                            onOpenUpdate = viewModel::performAndroidUpdatePrimaryAction,
-                        )
-                    }
-                }
+                )
             }
             if (touchControlsVisible) {
-                TouchOverlay(
+                StreamTouchLayoutOverlay(
                     client = client,
                     mouseOutput = remember(client) { NativeTouchMouseOutput(client) },
                     inputEnabled = streamReady && !streamOverlayOpen,
                     inputResetKey = streamState,
-                    touch = state.settings.androidTouch.copy(
+                    touch = touchSettings.copy(
                         enabled = true,
                         keyboardModeEnabled = keyboardModeEnabled,
                     ),
+                    gameKey = gameLayoutKey,
+                    layoutId = activeTouchLayout?.id,
+                    viewModel = viewModel,
                     // FLAG_IGNORE_GLOBAL_SETTING stopped working in Android 13, so the on-screen
                     // buttons went silent on any device with system touch feedback off. Drive the
                     // vibrator directly instead — see OpenNowHaptics.
                     onButtonTone = { openNowHaptics?.play(HapticCue.Activate) },
                     layoutEditing = touchLayoutEditing,
-                    onButtonAppearanceChange = { button, appearance ->
-                        viewModel.updateSettings(state.settings.copy(
-                            androidTouch = state.settings.androidTouch.withButtonAppearance(button, appearance),
-                        ))
-                    },
-                    onKeyboardStickVisibleChange = { visible ->
-                        viewModel.updateSettings(state.settings.copy(
-                            androidTouch = state.settings.androidTouch.withControlVisible(TouchControlGroup.LeftStick, visible),
-                        ))
-                    },
-                    onKeyboardStickScaleChange = { scale ->
-                        viewModel.updateSettings(state.settings.copy(
-                            androidTouch = state.settings.androidTouch.copy(leftStickScale = scale),
-                        ))
-                    },
-                    onKeyboardButtonAdd = { actionId ->
-                        newKeyboardOverlayButton(actionId)?.let { button ->
-                            viewModel.updateSettings(state.settings.copy(
-                                androidTouch = state.settings.androidTouch.withKeyboardButtonAdded(button),
-                            ))
-                        }
-                    },
-                    onKeyboardButtonRemove = { buttonId ->
-                        viewModel.updateSettings(state.settings.copy(
-                            androidTouch = state.settings.androidTouch.withKeyboardButtonRemoved(buttonId),
-                        ))
-                    },
-                    onSaveAllOffsets = { allOffsets ->
-                        var touch = state.settings.androidTouch
-                        allOffsets.forEach { (key, offset) ->
-                            touch = touch.withOffset(key, offset.x, offset.y)
-                        }
-                        viewModel.updateSettings(state.settings.copy(androidTouch = touch))
-                    },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -1510,11 +1484,9 @@ internal fun StreamScreen(
                         client.updatePhysicalInputSettings(physicalInput)
                         viewModel.updateSettings(state.settings.copy(physicalInput = physicalInput))
                     },
-                    onTouchPresetsChange = { presets ->
-                        viewModel.updateSettings(state.settings.copy(touchControlPresets = presets))
-                    },
+                    onTouchPresetsChange = viewModel::updateTouchPresets,
                     onTouchSettingsChange = { touch ->
-                        viewModel.updateSettings(state.settings.copy(androidTouch = touch))
+                        viewModel.updateTouchLayout(gameLayoutKey, activeTouchLayout?.id) { touch }
                     },
                     onBugReportSubmit = { title, description, knownIssueOverrideKey, details, files ->
                         viewModel.submitBugReport(title, description, knownIssueOverrideKey, details, files)
@@ -1524,6 +1496,12 @@ internal fun StreamScreen(
                     onOpenUpdate = viewModel::performAndroidUpdatePrimaryAction,
                     onButtonTone = playButtonTone,
                     highlightDone = streamGuideOpen && streamGuideStep == StreamGuideStep.PressDone,
+                    touchSettings = touchSettings,
+                    gameLayouts = if (gameLayoutKey == null || tvProfile) null else ({
+                        key(gameLayoutKey) {
+                            GameTouchLayoutPicker(gameLayoutKey, game.title, gameLayouts, viewModel)
+                        }
+                    }),
                     onClose = {
                         controlsOpen = false
                         if (streamGuideOpen && streamGuideStep == StreamGuideStep.PressDone) {
@@ -1730,11 +1708,9 @@ private fun StreamVideoSurface(
     serverNegotiatedResolution: String?,
     serverFinalSelectedResolution: String?,
     hideExternalMousePointer: Boolean,
-    captureExternalMousePointer: Boolean,
     touchMouseEnabled: Boolean,
     pinchZoomEnabled: Boolean,
     externalMouseRoot: android.view.View?,
-    onMouseCaptureInput: () -> Unit,
     stretchToFit: Boolean,
     vibrationEnabled: Boolean,
     hapticsOutput: HapticsOutputPreference,
@@ -1743,7 +1719,6 @@ private fun StreamVideoSurface(
     val rootView = LocalView.current
     val configuration = LocalConfiguration.current
     val pointerRootView = externalMouseRoot ?: rootView
-    val currentOnMouseCaptureInput by rememberUpdatedState(onMouseCaptureInput)
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var zoomOffset by remember { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
@@ -1818,15 +1793,9 @@ private fun StreamVideoSurface(
     LaunchedEffect(streamAspectRatio) {
         NativeStreamInputRouter.setRenderingAspectRatio(streamAspectRatio)
     }
-    DisposableEffect(client, rootView, pointerRootView, captureExternalMousePointer) {
-        NativeStreamInputRouter.setExternalMousePointerCaptureEnabled(captureExternalMousePointer)
-        pointerRootView.configureAndroidMousePointerCapture(captureExternalMousePointer, { currentOnMouseCaptureInput() }) { event ->
-            client.dispatchMotion(event)
-        }
+    DisposableEffect(client, pointerRootView) {
         onDispose {
             NativeStreamInputRouter.setPresentationTransform(1f, 0f, 0f)
-            NativeStreamInputRouter.setExternalMousePointerCaptureEnabled(false)
-            pointerRootView.clearAndroidMousePointerCapture()
         }
     }
     // The host cursor is already in the stream. Hiding Android's duplicate is independent of
@@ -1888,9 +1857,6 @@ private fun StreamVideoSurface(
                     renderer.updateStretchToFit(stretchToFit)
                     renderer.isFocusable = false
                     renderer.isFocusableInTouchMode = false
-                    pointerRootView.configureAndroidMousePointerCapture(captureExternalMousePointer, { currentOnMouseCaptureInput() }) { event ->
-                        client.dispatchMotion(event)
-                    }
                     if (hideExternalMousePointer) {
                         pointerRootView.hideAndroidPointerTree()
                         renderer.hideAndroidPointerTree()
@@ -1962,7 +1928,9 @@ internal fun shouldEnableExternalMousePointerCapture(
     streamReady: Boolean,
     streamOverlayOpen: Boolean,
     pointerLockEnabled: Boolean,
-): Boolean = shouldHideExternalMousePointer(streamReady, streamOverlayOpen) && pointerLockEnabled
+    directClickEnabled: Boolean,
+): Boolean = shouldHideExternalMousePointer(streamReady, streamOverlayOpen) &&
+    pointerLockEnabled && !directClickEnabled // Captured mouse events carry relative deltas.
 
 internal fun shouldHideExternalMousePointer(
     streamReady: Boolean,
@@ -1993,16 +1961,6 @@ private fun androidNullPointerIcon(view: android.view.View): PointerIcon? =
     } else {
         null
     }
-
-private fun View.configureAndroidMousePointerCapture(enabled: Boolean, onCaptureInput: () -> Unit = {}, onMotion: (MotionEvent) -> Boolean) {
-    if (Build.VERSION.SDK_INT < 26) return
-    AndroidPointerCapture.configure(this, enabled, onCaptureInput, onMotion)
-}
-
-private fun View.clearAndroidMousePointerCapture() {
-    if (Build.VERSION.SDK_INT < 26) return
-    AndroidPointerCapture.clear(this)
-}
 
 private fun android.view.View.hideAndroidPointerTree() {
     if (Build.VERSION.SDK_INT < 24) return

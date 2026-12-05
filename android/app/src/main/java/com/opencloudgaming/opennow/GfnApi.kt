@@ -51,6 +51,7 @@ import okhttp3.dnsoverhttps.DnsOverHttps
 import java.io.Closeable
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.io.IOException
 import java.io.OutputStreamWriter
 import java.net.BindException
 import java.net.InetSocketAddress
@@ -959,14 +960,19 @@ internal fun gfnGraphQlAppsFallbackUrl(
         .build()
 }
 
+internal class GfnGraphQlUnauthorizedException : IOException("GeForce NOW GraphQL returned HTTP 401")
+
 private suspend fun OkHttpClient.awaitGfnGraphQlText(request: Request): Pair<Int, String> {
     val primary = awaitText(request)
+    if (primary.first == 401) throw GfnGraphQlUnauthorizedException()
     val fallbackUrl = gfnGraphQlAppsFallbackUrl(
         primaryUrl = request.url,
         statusCode = primary.first,
         responseBody = primary.second,
     ) ?: return primary
-    return awaitText(request.newBuilder().url(fallbackUrl).build())
+    val fallback = awaitText(request.newBuilder().url(fallbackUrl).build())
+    if (fallback.first == 401) throw GfnGraphQlUnauthorizedException()
+    return fallback
 }
 
 private fun bearerAuthorization(token: String): String = "Bearer $token"
@@ -1205,6 +1211,9 @@ class GfnAuthRepository(
     private val http: OkHttpClient = defaultHttpClient(),
 ) {
     private val externalOAuthRedirects = Channel<Map<String, String>>(capacity = 4)
+    private var lastUnauthorizedRefresh: UnauthorizedRefreshAttempt? = null
+
+    private data class UnauthorizedRefreshAttempt(val session: AuthSession, val startedAtMs: Long)
 
     private data class OAuthCallbackServers(
         val port: Int,
@@ -1258,10 +1267,22 @@ class GfnAuthRepository(
         forceRefresh: Boolean = false,
         throwOnRefreshFailure: Boolean = forceRefresh,
         removeExpiredSessionOnFailure: Boolean = true,
+        rejectedSession: AuthSession? = null,
     ): AuthSession? =
         AUTH_RESTORE_MUTEX.withLock {
             authStore.reload()
             val restored = authStore.activeSession() ?: return@withLock null
+            if (rejectedSession != null) {
+                if (!restored.isSameAuthAccount(rejectedSession)) return@withLock null
+                // Another request or WorkManager may have already replaced the rejected token.
+                if (restored.gfnRequestToken() != rejectedSession.gfnRequestToken()) return@withLock restored
+                val now = SystemClock.elapsedRealtime()
+                val last = lastUnauthorizedRefresh
+                if (last != null && last.session.isSameAuthAccount(rejectedSession) &&
+                    last.session.gfnRequestToken() == rejectedSession.gfnRequestToken() && now - last.startedAtMs < 5_000L
+                ) return@withLock null
+                lastUnauthorizedRefresh = UnauthorizedRefreshAttempt(rejectedSession, now)
+            }
             var session = restored
             var clientTokenFailure: Exception? = null
             if (session.tokens.clientToken.isNullOrBlank() || isNearExpiry(session.tokens.clientTokenExpiresAt, CLIENT_TOKEN_REFRESH_WINDOW_MS)) {
@@ -1282,12 +1303,13 @@ class GfnAuthRepository(
                 }
             }
 
-            val refreshed = if (forceRefresh || isNearExpiry(session.tokens.expiresAt, TOKEN_REFRESH_WINDOW_MS)) {
+            val refreshed = if (rejectedSession != null || forceRefresh || isNearExpiry(session.tokens.expiresAt, TOKEN_REFRESH_WINDOW_MS)) {
                 refreshSession(
                     session = session,
-                    forceRefresh = forceRefresh || throwOnRefreshFailure,
+                    forceRefresh = rejectedSession != null || forceRefresh || throwOnRefreshFailure,
                     removeExpiredSessionOnFailure = removeExpiredSessionOnFailure,
                     clientTokenFailure = clientTokenFailure,
+                    discardRejectedIdToken = rejectedSession != null,
                 )
             } else {
                 session
@@ -1411,8 +1433,11 @@ class GfnAuthRepository(
         forceRefresh: Boolean,
         removeExpiredSessionOnFailure: Boolean,
         clientTokenFailure: Exception?,
+        discardRejectedIdToken: Boolean,
     ): AuthSession {
-        val tokens = session.tokens
+        // A response that only rotates the access token must not keep a rejected ID token as
+        // the preferred credential. Preserve the saved snapshot if the refresh itself fails.
+        val tokens = if (discardRejectedIdToken) session.tokens.copy(idToken = null) else session.tokens
         val refreshErrors = mutableListOf<String>()
         val refreshFailures = mutableListOf<Exception>().apply { clientTokenFailure?.let(::add) }
         val refreshClientIds = authenticationRefreshClientIds(
@@ -2483,7 +2508,7 @@ class GfnCatalogRepository(
             .url(url)
             .headers(desktopGraphQlHeaders(token).newBuilder().set("Content-Type", "application/graphql").build())
             .build()
-        val (code, text) = http.awaitText(request)
+        val (code, text) = http.awaitGfnGraphQlText(request)
         if (code !in 200..299) return emptyList()
         return OpenNowJson.parseToJsonElement(text).jsonObject.checkGraphQlErrors("App metadata")
             .obj("data")?.obj("apps")?.arr("items")?.mapNotNull { it.asObject() }.orEmpty()

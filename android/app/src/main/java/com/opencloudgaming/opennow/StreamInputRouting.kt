@@ -204,6 +204,11 @@ object NativeStreamInputRouter {
                 keyCode == KeyEvent.KEYCODE_BUTTON_R2 ||
                 GamepadButtonMapping.isControllerButtonKeyCode(keyCode))
 
+    // Android falls back to DPAD_CENTER for unhandled numbered buttons. These codes do not
+    // identify a standard gamepad control, and forwarding the fallback presses A instead.
+    internal fun shouldConsumeUnmappedGamepadButton(controllerInputDevice: Boolean, keyCode: Int): Boolean =
+        controllerInputDevice && keyCode in KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_16
+
     /**
      * Cheap Android TV mouse drivers can expose the secondary button as a key instead of a
      * MotionEvent. Keep source identity authoritative: the same codes remain Back/B on remotes
@@ -244,16 +249,6 @@ object NativeStreamInputRouter {
     fun setBackAsEscape(enabled: Boolean) {
         backAsEscape = enabled
     }
-    @Volatile
-    private var externalMousePointerCaptureEnabled = false
-
-    fun setExternalMousePointerCaptureEnabled(enabled: Boolean) {
-        externalMousePointerCaptureEnabled = enabled
-    }
-
-    fun isExternalMousePointerCaptureEnabled(): Boolean =
-        externalMousePointerCaptureEnabled
-
     @Volatile
     private var touchMouseEnabled = false
     @Volatile

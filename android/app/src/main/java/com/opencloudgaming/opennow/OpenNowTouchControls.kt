@@ -129,14 +129,14 @@ internal fun TouchOverlay(
     val stickScale = touch.stickScale * if (touch.keyboardModeEnabled) 1f else 1.25f
     val defaultOffsets = remember { AndroidTouchSettings().offsets }
 
-    val localOffsets = remember(touch.offsets) {
-        androidx.compose.runtime.mutableStateMapOf<String, TouchOffset>().apply {
-            putAll(touch.offsets)
-        }
+    val localOffsets = remember(layoutEditing) {
+        androidx.compose.runtime.mutableStateMapOf<String, TouchOffset>()
     }
 
+    fun getStoredOffset(key: String): TouchOffset? = localOffsets[key] ?: touch.offsets[key]
+
     fun getLocalOffset(key: String): TouchOffset {
-        val saved = localOffsets[key]
+        val saved = getStoredOffset(key)
         if (saved != null) return saved
         defaultOffsets[key]?.let { return it }
         val baseKey = key.substringBeforeLast("_")
@@ -151,12 +151,11 @@ internal fun TouchOverlay(
         localOffsets[key] = TouchOffset(x, y)
     }
 
-    val currentLocalOffsets by rememberUpdatedState(localOffsets.toMap())
     val currentOnSaveAllOffsets by rememberUpdatedState(onSaveAllOffsets)
     DisposableEffect(layoutEditing) {
         onDispose {
-            if (layoutEditing) {
-                currentOnSaveAllOffsets(currentLocalOffsets)
+            if (layoutEditing && localOffsets.isNotEmpty()) {
+                currentOnSaveAllOffsets(localOffsets.toMap())
             }
         }
     }
@@ -203,7 +202,7 @@ internal fun TouchOverlay(
                     if (touch.keyboardModeEnabled) {
                         KeyboardTouchControls(
                             client = client,
-                            mouseOutput = mouseOutput,
+                            buttonDragOutput = mouseOutput.takeIf { touch.mouseButtonDragEnabled },
                             layoutScale = layoutScale,
                             buttonScale = buttonScale,
                             stickScale = stickScale,
@@ -219,7 +218,7 @@ internal fun TouchOverlay(
                             onStickVisibleChange = onKeyboardStickVisibleChange,
                             onStickScaleChange = onKeyboardStickScaleChange,
                             getLocalOffset = getOrientationLocalOffset,
-                            getStoredOffset = { key -> localOffsets[key + suffix] },
+                            getStoredOffset = { key -> getStoredOffset(key + suffix) },
                             onLocalOffsetChange = onOrientationLocalOffsetChange,
                             onButtonTone = onButtonTone,
                             onKeyboardButtonAdd = onKeyboardButtonAdd,
@@ -312,7 +311,7 @@ internal fun keyboardStickKeyCodes(x: Float, y: Float): Set<Int> {
 @Composable
 private fun BoxScope.KeyboardTouchControls(
     client: TouchOverlayInput,
-    mouseOutput: TouchMouseOutput,
+    buttonDragOutput: TouchMouseOutput?,
     layoutScale: Float,
     buttonScale: Float,
     stickScale: Float,
@@ -384,7 +383,7 @@ private fun BoxScope.KeyboardTouchControls(
                 onEdit = { editButton?.invoke(button.appearanceKey()) },
                 modifier = Modifier.align(Alignment.BottomEnd),
             ) {
-                KeyboardCatalogButton(button, option, client, mouseOutput, buttonSize, onButtonTone)
+                KeyboardCatalogButton(button, option, client, buttonDragOutput, buttonSize, onButtonTone)
             }
         }
     }
@@ -449,7 +448,7 @@ private fun KeyboardCatalogButton(
     button: KeyboardOverlayButton,
     option: KeyboardButtonOption,
     client: TouchOverlayInput,
-    mouseOutput: TouchMouseOutput,
+    buttonDragOutput: TouchMouseOutput?,
     size: Dp,
     onPressTone: () -> Unit,
 ) {
@@ -477,7 +476,7 @@ private fun KeyboardCatalogButton(
                 currentOnPressedChange,
                 LocalTouchButtonAppearances.current[appearanceKey]?.toggle == true,
                 LocalTouchInputEnabled.current,
-                mouseDragOutput = mouseOutput.takeIf { option.mouseButton != null },
+                mouseDragOutput = buttonDragOutput.takeIf { option.mouseButton != null },
             ),
         contentAlignment = Alignment.Center,
     ) {

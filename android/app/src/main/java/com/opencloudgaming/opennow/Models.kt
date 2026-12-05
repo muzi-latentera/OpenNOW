@@ -479,6 +479,7 @@ data class AndroidTouchSettings(
     val rightOffsetXDp: Float = 0f,
     val rightOffsetYDp: Float = 0f,
     val mouseDirectClick: Boolean = false,
+    val mouseButtonDragEnabled: Boolean = true,
     /** Opt-in: relative slides and completed double taps for absolute clicks. */
     val experimentalSlideDirectClick: Boolean = false,
     val nativeTouchMode: NativeTouchMode = NativeTouchMode.Auto,
@@ -739,6 +740,7 @@ data class AppSettings(
     /** One-time upgrade from the old 0% touch-stick default; later explicit choices are retained. */
     val touchJoystickDefaultVersion: Int = 0,
     val touchControlPresets: List<TouchControlPreset> = emptyList(),
+    val gameTouchLayouts: Map<String, GameTouchLayouts> = emptyMap(),
     val androidStreamGuideDismissed: Boolean = false,
     val androidPhysicalControllerPromptDismissed: Boolean = false,
     val discordRichPresence: Boolean = false,
@@ -909,7 +911,7 @@ internal fun activeStreamModeStatus(
     // notification or bug report. A decoded frame (or explicit final selection) is authoritative.
     val displayedPixels = decodedPixels ?: finalSelectedPixels ?: requestedPixels
     val resolutionSource = when {
-        displayedPixels == requestedPixels -> null
+        displayedPixels == requestedPixels || displayedPixels == streamResolutionPixels(transportSettings) -> null
         finalSelectedPixels == displayedPixels ||
             (decodedPixels != null && negotiatedPixels == displayedPixels) ->
             StreamResolutionChangeSource.ServerNegotiatedFallback

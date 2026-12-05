@@ -37,6 +37,64 @@ class OnScreenControlsSettingsInstrumentedTest {
         }
     }
 
+    @Test fun gameLayoutsCanBeCreatedSwitchedAndDeletedInStreamSettings() {
+        var settings by mutableStateOf(AppSettings())
+        val gameKey = "gfn:test"
+        compose.setContent {
+            val layouts = settings.gameTouchLayouts[gameKey] ?: GameTouchLayouts()
+            val active = settings.touchSettingsFor(layouts.selected)
+            OpenNowTheme(settings, physicalControllerConnected = false) {
+                OnScreenControlsSettings(
+                    touch = active,
+                    stream = settings.stream,
+                    onTouchMouseSensitivityChange = {},
+                    presets = emptyList(),
+                    gyroscopeAvailable = false,
+                    onChange = {},
+                    onPresetsChange = {},
+                    onBack = {},
+                    livePreview = true,
+                    gameLayouts = {
+                        GameTouchLayoutPicker(
+                            gameTitle = "Test game",
+                            layouts = layouts,
+                            onSelect = { settings = settings.selectGameTouchLayout(gameKey, it) },
+                            onCreate = { settings = settings.createGameTouchLayout(gameKey, it) },
+                            onDelete = { settings = settings.deleteGameTouchLayout(gameKey, it) },
+                        )
+                    },
+                )
+            }
+        }
+
+        val inDialog = hasAnyAncestor(isDialog())
+        fun openLayouts() = compose.onNode(hasText("Touch layouts") and !inDialog).performClick()
+        fun option(label: String) = compose.onNode(hasText(label) and inDialog)
+        fun create(name: String) {
+            openLayouts()
+            option("New layout").performClick()
+            compose.onNode(hasSetTextAction() and inDialog).performTextInput(name)
+            option("Save").performClick()
+        }
+
+        create("Racing")
+        create("Menus")
+        openLayouts()
+        option("Menus").assertIsSelected()
+        option("Racing").performClick()
+        openLayouts()
+        option("Racing").assertIsSelected()
+        option("Default layout").performClick()
+        openLayouts()
+        option("Default layout").assertIsSelected()
+        option("Menus").performClick()
+        openLayouts()
+        option("Delete selected layout").performClick()
+        option("Delete").performClick()
+        option("Default layout").assertIsSelected()
+        option("Menus").assertDoesNotExist()
+    }
+
     private fun show(
         initial: AndroidTouchSettings = AndroidTouchSettings(),
         fontScale: Float = 1f,
@@ -139,6 +197,24 @@ class OnScreenControlsSettingsInstrumentedTest {
         compose.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)).performScrollTo()
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(2.5f) }
         compose.onNodeWithText("2.50×").assertIsDisplayed()
+    }
+
+    @Test fun keyboardMouseButtonDragCanBeDisabledAndReenabled() {
+        var saved = AndroidTouchSettings(keyboardModeEnabled = true)
+        show(initial = saved, onChange = { saved = it })
+        compose.onNodeWithText("Keyboard & mouse buttons").performClick()
+        val label = "Aim while dragging on-screen mouse buttons"
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+        val toggle = compose.onNode(isToggleable() and hasAnySibling(hasText(label)), useUnmergedTree = true)
+
+        toggle.assertIsOn().performClick()
+        toggle.assertIsOff()
+        compose.runOnIdle {
+            assertFalse(saved.mouseButtonDragEnabled)
+            assertTrue(saved.keyboardModeEnabled)
+        }
+        toggle.performClick().assertIsOn()
+        compose.runOnIdle { assertTrue(saved.mouseButtonDragEnabled) }
     }
 
     @Test fun keyboardButtonCanBeAddedResizedAndRemovedFromSettingsWithLargeText() {

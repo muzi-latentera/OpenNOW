@@ -678,6 +678,7 @@
     "stream_slide_direct_click_experimental": "Slide + Direct click",
     "stream_slide_direct_click_description": "With Finger mouse and Direct click enabled, slide to move the cursor. Double-tap quickly in the same area to click at that screen position. Single taps do nothing. Two-finger scrolling still works. Keyboard & mouse overlay buttons continue to handle clicks.",
     "stream_touch_mouse_sensitivity": "Touch cursor sensitivity",
+    "stream_mouse_button_drag": "Aim while dragging on-screen mouse buttons",
     "stream_touch_mouse_sensitivity_description": "Controls how far the cursor or camera moves when you drag a finger. Lower values give finer aim; higher values turn faster. Applies to Finger mouse, including keyboard & mouse controls. Direct click and native touch use the touched position instead.",
     "controls_show_to_move": "Show on-screen controls first",
     "controls_section_input": "Input mode",
@@ -742,6 +743,7 @@
     "stream_menu_shortcut_reset": "Reset"
   },
   "androidStreamVideo": {
+    "stream_recovery_exhausted": "OpenNOW could not reconnect after several attempts. Try resuming the cloud session from Home.",
     "stream_screenshot": "Screenshot",
     "stream_screenshot_saving": "Saving screenshot…",
     "stream_screenshot_saved": "Screenshot saved to your recording folder.",
@@ -822,6 +824,7 @@
     "boosteroid_library_failed": "Could not update the Library."
   },
   "androidSetup": {
+    "catalog_sign_in_rejected": "GeForce NOW rejected your sign-in. Sign out and back in to reload games.",
     "stream_statusbar_metric_clock": "Clock",
     "stream_statusbar_metric_wifi_ssid": "Wi-Fi name (SSID)",
     "setup_play_metric_clock_preview": "14:35",
@@ -1048,6 +1051,14 @@
     "touch_button_size_hint": "Scales this button relative to your layout size settings.",
     "touch_button_edit": "Edit %1$s",
     "touch_layout_edit_hint": "Tap a button to customize it. Drag to move controls.",
+    "game_touch_layouts": "Touch layouts",
+    "game_touch_layout_default": "Default layout",
+    "game_touch_layout_new": "New layout",
+    "game_touch_layout_name": "Layout name",
+    "game_touch_layout_new_hint": "Start with a copy of %1$s. Changes to the copy are saved for this game.",
+    "game_touch_layout_delete_selected": "Delete selected layout",
+    "game_touch_layout_delete_title": "Delete %1$s?",
+    "game_touch_layout_delete_hint": "This game will switch back to the default layout.",
     "touch_button_shape": "Button shape",
     "touch_shape_theme": "Theme",
     "touch_shape_circle": "Circle",
