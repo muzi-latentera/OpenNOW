@@ -103,6 +103,8 @@ def signer_on_device(adb, serial):
     local.unlink(missing_ok=True)
     return signer
 
+def prepare():
+    """Anything the build needs besides this checkout. OpenNOW needs nothing extra."""
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -141,6 +143,7 @@ def main():
             changed = git("diff", "--stat", before, "HEAD").splitlines()
             print(f"merged: {changed[-1] if changed else 'no file changes'}")
 
+    prepare()
     project = ROOT / GRADLE_DIR if GRADLE_DIR else ROOT
     # Windows does not search the child's working folder, so name the wrapper by its full path.
     run(project / ("gradlew.bat" if os.name == "nt" else "gradlew"), *GRADLE_TASKS, "--console=plain", cwd=project)
