@@ -273,6 +273,10 @@ if (providers.gradleProperty("creteBuild").isPresent) {
         defaultConfig.applicationIdSuffix = ".crete"
         defaultConfig.manifestPlaceholders["creteFpsCounterEnabled"] = "true"
         defaultConfig.manifestPlaceholders["creteFpsCounterLevels"] = "2"
+        // Upstream's in-app updater offers the official APK, which installs beside this build rather
+        // than updating it, and its dialog stopped a CreteOS launch on 5 Dec. This build is updated by
+        // merging upstream into the fork's `crete` branch, so the updater reports itself unavailable.
+        defaultConfig.buildConfigField("boolean", "APK_UPDATES_SUPPORTED", "false")
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
         // Build-type resources override main, so the label replaces "OpenNOW" without a duplicate.
         listOf("debug", "release").forEach { sourceSets.getByName(it).res.directories.add("src/crete/res") }
