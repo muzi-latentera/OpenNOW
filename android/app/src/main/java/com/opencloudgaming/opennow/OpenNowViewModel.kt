@@ -4465,13 +4465,12 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                 _state.update {
                     it.copy(
                         error = if (cloudEnded && creteLaunchToken != null) null else normalizedError,
-                        activeSession = if (cloudEnded) null else it.activeSession,
+                        activeSession = if (cloudEnded) null else it.activeSession?.takeUnless {
+                            forgetActiveSession && it.sessionId == previousSession.sessionId
+                        },
                         streamSession = if (cloudEnded) null else it.streamSession,
                         pendingGfnMembershipActivation = isMissingGfnPlanError(error),
                         streamStatus = "idle",
-                        activeSession = it.activeSession?.takeUnless {
-                            forgetActiveSession && it.sessionId == previousSession.sessionId
-                        },
                         activeStreamSettings = null,
                         streamReturnPage = null,
                         launchPhase = "",
