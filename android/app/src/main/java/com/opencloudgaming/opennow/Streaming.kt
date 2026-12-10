@@ -703,9 +703,6 @@ class NativeStreamClient(
                                 "->${videoWidth}x$videoHeight rotation=$rotation keeping transport"
                     }
                     NativeInputDiagnostics.add(resolutionMessage)
-                    if (videoWidth > 0 && videoHeight > 0) {
-                        NativeStreamInputRouter.setDecodedStreamResolution(videoWidth, videoHeight)
-                    }
                     if (transition?.isInitial == false) {
                         scope.launch {
                             if (renderer !== rendererView) return@launch
@@ -722,13 +719,11 @@ class NativeStreamClient(
                         }
                     }
                     rendererView.post {
-                        if (
-                            renderer !== rendererView ||
-                            rendererView.width <= 0 ||
-                            rendererView.height <= 0
-                        ) {
-                            return@post
+                        if (renderer !== rendererView) return@post
+                        rendererView.currentDecodedSize()?.let { (width, height) ->
+                            NativeStreamInputRouter.setDecodedStreamResolution(width, height)
                         }
+                        if (rendererView.width <= 0 || rendererView.height <= 0) return@post
                         val nextFixedSizeSurface = shouldUseFixedSizeStreamSurface(
                             videoWidth = videoWidth,
                             videoHeight = videoHeight,
@@ -889,20 +884,16 @@ class NativeStreamClient(
     }
 
     /**
-     * Applies every mid-session-adjustable setting in one call so overlay and settings-screen
-     * changes reach the renderer, the haptics advertisement, and the input router together. All
-     * three setters are idempotent (guarded on value change), so this is safe to invoke from any
-     * LaunchedEffect keyed on the relevant fields — including on every AndroidView update.
+     * Applies live mouse, sharpening, and haptics settings. Both setters are idempotent, so this
+     * is safe to call on every AndroidView update.
      */
     fun applyLiveSettings(
         rendererSettings: StreamSettings,
         vibrationEnabled: Boolean,
         hapticsOutput: HapticsOutputPreference,
-        stretchToFit: Boolean,
     ) {
         updateRendererSettings(rendererSettings)
         updateHapticsSettings(vibrationEnabled, hapticsOutput)
-        NativeStreamInputRouter.setStretchToFit(stretchToFit)
     }
 
     fun updateControllerMouseAssistAutoArm(enabled: Boolean) {
@@ -1204,18 +1195,19 @@ class NativeStreamClient(
         // Compose. Consuming them here makes queue/desktop UI look completely unresponsive.
         val inputReady = hasReadyInputChannel()
         val controllerInput = event.isControllerInputDevice()
+        val controllerKeyCode = GamepadButtonMapping.resolveKeyCode(event.keyCode, event.scanCode, controllerInput)
         val receivedAtMs = SystemClock.uptimeMillis()
         if (!inputReady) {
-            if (controllerInput) recordControllerKey(event, receivedAtMs, ready = false, routed = false, handled = false)
+            if (controllerInput) recordControllerKey(event, controllerKeyCode, receivedAtMs, ready = false, routed = false, handled = false)
             return false
         }
-        if (NativeStreamInputRouter.shouldRouteKeyAsGamepad(controllerInput, event.keyCode)) {
-            val handled = dispatchGamepadKey(event)
-            recordControllerKey(event, receivedAtMs, ready = true, routed = true, handled = handled)
+        if (NativeStreamInputRouter.shouldRouteKeyAsGamepad(controllerInput, controllerKeyCode)) {
+            val handled = dispatchGamepadKey(event, controllerKeyCode)
+            recordControllerKey(event, controllerKeyCode, receivedAtMs, ready = true, routed = true, handled = handled)
             if (handled) return true
         } else if (controllerInput) {
             val consume = NativeStreamInputRouter.shouldConsumeUnmappedGamepadButton(controllerInput, event.keyCode)
-            recordControllerKey(event, receivedAtMs, ready = true, routed = false, handled = consume)
+            recordControllerKey(event, controllerKeyCode, receivedAtMs, ready = true, routed = false, handled = consume)
             if (consume) return true
         }
         val hardwareKeyboard = event.isHardwareKeyboardSource()
@@ -4295,15 +4287,22 @@ class NativeStreamClient(
         return sent
     }
 
-    private fun recordControllerKey(event: KeyEvent, receivedAtMs: Long, ready: Boolean, routed: Boolean, handled: Boolean) {
+    private fun recordControllerKey(
+        event: KeyEvent,
+        controllerKeyCode: Int,
+        receivedAtMs: Long,
+        ready: Boolean,
+        routed: Boolean,
+        handled: Boolean,
+    ) {
         if (event.repeatCount != 0) return
         NativeInputDiagnostics.controllerSample(
             key = "controller.raw-key.${event.deviceId}.${event.keyCode}.${event.scanCode}.${event.action}.$ready.$routed.$handled",
             history = true,
         ) {
-            val baseMask = GamepadButtonMapping.maskForKeyCode(event.keyCode, controllerActivation = true)
+            val baseMask = GamepadButtonMapping.maskForKeyCode(controllerKeyCode, controllerActivation = true)
             val mappedMask = baseMask?.let(physicalInputSettings::buttonMask)
-            val trigger = when (event.keyCode) {
+            val trigger = when (controllerKeyCode) {
                 KeyEvent.KEYCODE_BUTTON_L2 -> "left"
                 KeyEvent.KEYCODE_BUTTON_R2 -> "right"
                 else -> "none"
@@ -4323,14 +4322,11 @@ class NativeStreamClient(
         }
     }
 
-    private fun dispatchGamepadKey(event: KeyEvent): Boolean {
+    private fun dispatchGamepadKey(event: KeyEvent, keyCode: Int): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
         val pressed = event.action == KeyEvent.ACTION_DOWN
-        val controllerInputDevice = event.isControllerInputDevice()
-        val mask = GamepadButtonMapping.maskForKeyCode(
-            event.keyCode,
-            controllerActivation = controllerInputDevice,
-        )?.let(physicalInputSettings::buttonMask)
+        val mask = GamepadButtonMapping.maskForKeyCode(keyCode, controllerActivation = true)
+            ?.let(physicalInputSettings::buttonMask)
         if (mask != null) {
             activeControllerId = controllerIdFor(event)
             if (!physicalControllerActive) {
@@ -4353,7 +4349,7 @@ class NativeStreamClient(
             }
             return sent
         }
-        when (event.keyCode) {
+        when (keyCode) {
             KeyEvent.KEYCODE_BUTTON_L2 -> {
                 activeControllerId = controllerIdFor(event)
                 if (!physicalControllerActive) {

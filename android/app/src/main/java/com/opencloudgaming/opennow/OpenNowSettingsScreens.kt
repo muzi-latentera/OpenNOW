@@ -791,7 +791,12 @@ private fun SettingsContent(
                 }
                 AndroidUpdatePanel(state = state, viewModel = viewModel)
             }
-    CategorySettingsSection(selectedCategory, SettingsCategory.General, searchQuery, stringResource(R.string.settings_section_language), "language", "locale", "english", "system default", "app language") {
+    val gameLanguageLabel = stringResource(R.string.settings_game_language)
+    CategorySettingsSection(
+        selectedCategory, SettingsCategory.General, searchQuery, stringResource(R.string.settings_section_language),
+        "language", "locale", "english", "system default", "app language", "game language",
+        "Portuguese", "Português", gameLanguageLabel,
+    ) {
                 val appLocale = currentAndroidAppLocale(context)
                 val systemDefaultLabel = stringResource(R.string.app_language_system_default)
                 val languageOptions = listOf(
@@ -823,6 +828,14 @@ private fun SettingsContent(
                     },
                 ) { languageTag ->
                     setAndroidAppLanguage(context, languageTag)
+                }
+                if (!boosteroidActive) {
+                    ChoiceOptionRow(
+                        label = gameLanguageLabel,
+                        options = gameLanguageOptions,
+                        selectedValue = settings.stream.gameLanguage,
+                        onSelect = viewModel::updateGameLanguage,
+                    )
                 }
             }
     CategorySettingsSection(selectedCategory, SettingsCategory.Advanced, searchQuery, stringResource(R.string.settings_nerd_mode), "advanced", "advanced options", "nerd", "experimental", "diagnostics") {
@@ -945,6 +958,19 @@ private fun SettingsContent(
                     viewModel.updateStreamSettings { s -> s.copy(maxBitrateMbps = it.roundToInt()) }
                 }
             }
+    if (!boosteroidActive) {
+        CategorySettingsSection(
+            selectedCategory, SettingsCategory.Stream, searchQuery, stringResource(R.string.settings_dlss_overrides),
+            "stream", "dlss", "nvidia", "dlaa", "super resolution", "upscaling", "frame generation", "ray reconstruction",
+        ) {
+            DlssOverrideSettings(
+                overrides = settings.dlssOverrides,
+                subscription = state.subscriptionInfo,
+                signedIn = state.authSession != null,
+                onChange = viewModel::updateDlssOverrides,
+            )
+        }
+    }
     CategorySettingsSection(selectedCategory, SettingsCategory.Stream, searchQuery, stringResource(R.string.settings_section_stream_video), "stream", "video", "codec", "color", "hdr", "sharpening", "native streamer", "low latency", "native decoder", "decoder", "video output", "surface", "webrtc", "texture") {
                 if (!boosteroidActive) {
                     val defaultVideoOutputLabel = stringResource(when (defaultStreamVideoOutput(BuildConfig.PLAY_STORE_RELEASE)) {
@@ -1279,9 +1305,6 @@ private fun SettingsContent(
                     color = SettingsTextMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                ChoiceOptionRow(stringResource(R.string.settings_game_language), gameLanguageOptions, settings.stream.gameLanguage) {
-                    viewModel.updateStreamSettings { s -> s.copy(gameLanguage = it) }
-                }
                 SettingSwitch(stringResource(R.string.settings_clipboard_paste), settings.clipboardPaste) { enabled -> viewModel.updateSettings(settings.copy(clipboardPaste = enabled)) }
             }
     CategorySettingsSection(selectedCategory, SettingsCategory.Input, searchQuery, stringResource(R.string.settings_section_physical_input), "input", "physical", "bluetooth", "controller", "gamepad", "keyboard", "dead zone", "swap", "wasd", "arrows") {
@@ -1450,10 +1473,9 @@ private fun SettingsContent(
                     }
                 }
                 SettingSwitch(stringResource(R.string.stream_panel_finger_mouse), settings.androidTouch.mousePad) { enabled -> viewModel.updateSettings(settings.copy(androidTouch = settings.androidTouch.copy(mousePad = enabled))) }
-                SettingSwitch(
-                    stringResource(R.string.stream_mouse_button_drag),
+                TouchMouseButtonDragSwitch(
                     settings.androidTouch.mouseButtonDragEnabled,
-                    onCheckedChange = viewModel::setMouseButtonDragEnabled,
+                    onDragEnabledChange = viewModel::setMouseButtonDragEnabled,
                 )
                 if (settings.androidTouch.mousePad) {
                     TouchMouseSensitivitySlider(settings.stream) { value ->
@@ -1704,6 +1726,12 @@ private fun SettingsContent(
                 ) { enabled ->
                     viewModel.updateSettings(settings.copy(hideStreamButtons = !enabled))
                 }
+                SettingSwitch(
+                    label = stringResource(StreamStatusItem.TouchControls.labelRes),
+                    checked = StreamStatusItem.TouchControls.enabledIn(settings),
+                ) { enabled ->
+                    viewModel.updateSettings(StreamStatusItem.TouchControls.setEnabled(settings, enabled))
+                }
                 ChoiceRow("Status bar appearance", StreamStatsStyle.entries.map { it.label }, settings.streamStatsStyle.label) { label ->
                     StreamStatsStyle.entries.firstOrNull { it.label == label }?.let { style ->
                         viewModel.updateSettings(settings.copy(streamStatsStyle = style))
@@ -1886,6 +1914,19 @@ private fun SettingsContent(
                 OpenNowGitHubPanel()
                 DeveloperPanel()
             }
+    CategorySettingsSection(
+        selectedCategory, SettingsCategory.About, searchQuery, stringResource(R.string.settings_section_notices),
+        stringResource(R.string.settings_notice_ads), "advertising",
+    ) {
+        var showAdsNotice by remember { mutableStateOf(false) }
+        ControlNavigationRow(
+            label = stringResource(R.string.settings_notice_ads),
+            onClick = { showAdsNotice = true },
+        )
+        if (showAdsNotice) {
+            SupportNoticeDialog(onDismiss = { showAdsNotice = false })
+        }
+    }
     if (searchQuery.isNotBlank()) {
         CategorySettingsSection(selectedCategory, SettingsCategory.Changelogs, searchQuery, stringResource(R.string.changelog_title), "changelog", "release", "notes", "what's new", "update") {
                 ControlActionRow(

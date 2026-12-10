@@ -37,8 +37,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
@@ -73,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -83,9 +86,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -98,6 +103,51 @@ import kotlin.math.sin
 
 @Composable
 internal fun QueueLoadingScreen(state: OpenNowUiState, viewModel: OpenNowViewModel) {
+    QueueScreenLayout(banner = {
+        if (canShowQueueBanner(state)) {
+            QueueBannerAd(
+                sessionId = state.streamSession?.sessionId.orEmpty(),
+                containerColor = if (state.settings.experimentalSpaceUi) SpaceInk else Panel,
+            )
+        }
+    }) { footerHeight ->
+        QueueLoadingContent(state, viewModel, footerHeight)
+    }
+}
+
+private enum class QueueScreenSlot { Content, Footer }
+
+@Composable
+internal fun QueueScreenLayout(
+    banner: @Composable () -> Unit,
+    content: @Composable (footerHeight: Int) -> Unit,
+) {
+    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+        val footer = subcompose(QueueScreenSlot.Footer) { Box { banner() } }
+            .single().measure(constraints.copy(minHeight = 0))
+        val footerHeight = footer.height
+        val contentHeight = constraints.maxHeight - footerHeight
+        val queue = subcompose(QueueScreenSlot.Content) { Box { content(footerHeight) } }
+            .single().measure(constraints.copy(minHeight = contentHeight, maxHeight = contentHeight))
+        layout(queue.width, constraints.maxHeight) {
+            queue.placeRelative(0, 0)
+            footer.placeRelative(0, contentHeight)
+        }
+    }
+}
+
+internal fun Alignment.centerAboveQueueFooter(footerHeight: Int): Alignment {
+    if (footerHeight == 0) return this
+    return Alignment { size, space, layoutDirection ->
+        // Center against the full viewport and keep the panel above the footer on short screens.
+        val viewport = IntSize(space.width, space.height + footerHeight)
+        val center = align(size, viewport, layoutDirection)
+        center.copy(y = minOf(center.y, space.height - size.height))
+    }
+}
+
+@Composable
+private fun QueueLoadingContent(state: OpenNowUiState, viewModel: OpenNowViewModel, footerHeight: Int) {
     BackHandler(
         enabled = canMinimizeStreamLaunch(
             streamStatus = state.streamStatus,
@@ -123,6 +173,14 @@ internal fun QueueLoadingScreen(state: OpenNowUiState, viewModel: OpenNowViewMod
     val visibleQueuePosition = rememberStableQueuePosition(session?.sessionId, queuePosition)
     val launchStatus = queueLaunchStatus(state, visibleQueuePosition)
     val queueCopy = queueLaunchStatusText(state, visibleQueuePosition)
+    val queueWait by viewModel.queueWait.collectAsStateWithLifecycle()
+    val waitCopy = if (state.streamStatus == "queue" && queuePosition != null &&
+        launchStatus.kind == QueueLaunchStatusKind.QueuePosition && session?.adState?.isQueuePaused != true
+    ) {
+        queueWaitText(queueWait?.takeIf { it.sessionId == session?.sessionId })
+    } else {
+        null
+    }
     val isSettingUp = launchStatus.kind == QueueLaunchStatusKind.ConnectingStream ||
         launchStatus.kind == QueueLaunchStatusKind.SettingUpRig
     val setupProgress = remember(session?.sessionId) { Animatable(0f) }
@@ -142,17 +200,21 @@ internal fun QueueLoadingScreen(state: OpenNowUiState, viewModel: OpenNowViewMod
         }
     }
     if (state.settings.experimentalSpaceUi && !hasPlayableAd) {
+        val statusAlignment = remember(footerHeight) { Alignment.CenterStart.centerAboveQueueFooter(footerHeight) }
         SpaceLaunchScreen(state, queueCopy,
             queuePosition = visibleQueuePosition.takeIf { launchStatus.kind == QueueLaunchStatusKind.QueuePosition },
+            waitCopy = waitCopy,
             connectingProgress = setupProgressProvider.takeIf { isSettingUp },
             onMinimize = viewModel::minimizeStreamLaunch,
-            onCancel = { viewModel.stopStream(StreamStopOrigin.QueueCancel) })
+            onCancel = { viewModel.stopStream(StreamStopOrigin.QueueCancel) },
+            statusAlignment = statusAlignment)
         return
     }
     val reduceMotion = LocalReduceMotion.current
     val entranceState = remember(game?.id) {
         MutableTransitionState(false).apply { targetState = true }
     }
+    val contentAlignment = remember(footerHeight) { Alignment.Center.centerAboveQueueFooter(footerHeight) }
 
     BoxWithConstraints(
         Modifier
@@ -167,12 +229,13 @@ internal fun QueueLoadingScreen(state: OpenNowUiState, viewModel: OpenNowViewMod
             queuePosition = visibleQueuePosition,
         )
         val useLandscapeAdLayout = hasPlayableAd && maxWidth > maxHeight
+        val canScrollQueueStatus = maxHeight < 360.dp
 
         Box(
             Modifier
                 .fillMaxSize()
                 .padding(18.dp),
-            contentAlignment = Alignment.Center,
+            contentAlignment = contentAlignment,
         ) {
             AnimatedVisibility(
                 visibleState = entranceState,
@@ -200,6 +263,7 @@ internal fun QueueLoadingScreen(state: OpenNowUiState, viewModel: OpenNowViewMod
                         game = game,
                         queueCopy = queueCopy,
                         queuePosition = visibleQueuePosition,
+                        waitCopy = waitCopy,
                         connectingProgress = setupProgressProvider.takeIf { isSettingUp },
                         error = state.error,
                         playbackKey = session?.sessionId.orEmpty(),
@@ -211,16 +275,18 @@ internal fun QueueLoadingScreen(state: OpenNowUiState, viewModel: OpenNowViewMod
                             .widthIn(max = if (useLandscapeAdLayout) 900.dp else 620.dp),
                     )
                 } else {
+                    val scroll = if (canScrollQueueStatus) Modifier.verticalScroll(rememberScrollState()) else Modifier
                     QueueStatusPanel(
                         game = game,
                         queueCopy = queueCopy,
                         queuePosition = visibleQueuePosition,
+                        waitCopy = waitCopy,
                         connectingProgress = setupProgressProvider.takeIf { isSettingUp },
                         error = state.error,
                         compact = false,
                         onMinimize = viewModel::minimizeStreamLaunch,
                         onCancel = { viewModel.stopStream(StreamStopOrigin.QueueCancel) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().then(scroll),
                     )
                 }
             }
@@ -750,6 +816,32 @@ private fun queueLaunchStatusText(state: OpenNowUiState, queuePosition: Int?): S
 }
 
 @Composable
+private fun queueWaitText(update: QueueWaitUpdate?): String? {
+    if (update == null) return null
+    var expired by remember(update.expiresAtMs) { mutableStateOf(false) }
+    LaunchedEffect(update.expiresAtMs) {
+        delay((update.expiresAtMs - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        expired = true
+    }
+    if (expired || SystemClock.elapsedRealtime() >= update.expiresAtMs) return null
+    return when (val status = update.status) {
+        QueueWaitStatus.Holding -> stringResource(R.string.queue_wait_holding)
+        is QueueWaitStatus.Estimate -> when {
+            status.lowMinutes > 60 -> stringResource(R.string.queue_wait_over_one_hour)
+            status.lowMinutes == 1 && status.highMinutes == 1 -> stringResource(R.string.queue_wait_about_one_minute)
+            status.lowMinutes == status.highMinutes -> stringResource(R.string.queue_wait_about_minutes, status.lowMinutes)
+            status.highMinutes > 60 -> stringResource(R.string.queue_wait_open_range, status.lowMinutes)
+            else -> stringResource(R.string.queue_wait_range, status.lowMinutes, status.highMinutes)
+        }
+    }
+}
+
+@Composable
+private fun QueueWaitLabel(copy: String) {
+    Text(copy, color = TextMuted, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+}
+
+@Composable
 private fun QueueProgressIndicator(
     connectingProgress: (() -> Float)?,
     modifier: Modifier = Modifier,
@@ -782,6 +874,7 @@ private fun QueueStatusPanel(
     game: GameInfo?,
     queueCopy: String,
     queuePosition: Int?,
+    waitCopy: String?,
     connectingProgress: (() -> Float)?,
     error: String?,
     compact: Boolean,
@@ -818,6 +911,7 @@ private fun QueueStatusPanel(
             queuePosition = queuePosition,
             compact = compact,
         )
+        waitCopy?.let { QueueWaitLabel(it) }
         Spacer(Modifier.height(if (compact) 14.dp else 18.dp))
         QueueProgressIndicator(
             connectingProgress = connectingProgress,
@@ -915,6 +1009,7 @@ private fun QueueAdPanel(
     game: GameInfo?,
     queueCopy: String,
     queuePosition: Int?,
+    waitCopy: String?,
     connectingProgress: (() -> Float)?,
     error: String?,
     playbackKey: String,
@@ -952,6 +1047,7 @@ private fun QueueAdPanel(
                     QueueStatusAndActions(
                         queueCopy = queueCopy,
                         queuePosition = queuePosition,
+                        waitCopy = waitCopy,
                         connectingProgress = connectingProgress,
                         compact = true,
                         stackActions = true,
@@ -982,6 +1078,7 @@ private fun QueueAdPanel(
                 QueueStatusAndActions(
                     queueCopy = queueCopy,
                     queuePosition = queuePosition,
+                    waitCopy = waitCopy,
                     connectingProgress = connectingProgress,
                     compact = false,
                     stackActions = false,
@@ -1052,6 +1149,7 @@ private fun QueueAdHeading(game: GameInfo?, compact: Boolean) {
 private fun QueueStatusAndActions(
     queueCopy: String,
     queuePosition: Int?,
+    waitCopy: String?,
     connectingProgress: (() -> Float)?,
     compact: Boolean,
     stackActions: Boolean,
@@ -1068,6 +1166,7 @@ private fun QueueStatusAndActions(
             queuePosition = queuePosition,
             compact = compact,
         )
+        waitCopy?.let { QueueWaitLabel(it) }
         QueueProgressIndicator(
             connectingProgress = connectingProgress,
             modifier = Modifier.fillMaxWidth(),

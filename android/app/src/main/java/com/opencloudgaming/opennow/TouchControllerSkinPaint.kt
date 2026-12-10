@@ -1,6 +1,7 @@
 package com.opencloudgaming.opennow
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -206,14 +208,15 @@ private fun DrawScope.drawTouchSurface(
 
     if (fill.alpha > 0f) drawPath(pathFor(0f), fill)
 
-    if (form.gloss > 0f) {
+    val gloss = form.gloss * colors.buttonBackgroundOpacity
+    if (gloss > 0f) {
         // Light from above and a little shade underneath is the whole trick behind a domed cap.
         clipPath(pathFor(borderWidth)) {
             drawRect(
                 brush = Brush.verticalGradient(
-                    0f to colors.sheen(form.gloss),
+                    0f to colors.sheen(gloss),
                     0.5f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = (colors.opacity * form.gloss * 0.34f).coerceIn(0f, 1f)),
+                    1f to Color.Black.copy(alpha = (colors.opacity * gloss * 0.34f).coerceIn(0f, 1f)),
                 ),
             )
         }
@@ -613,6 +616,18 @@ private fun TouchButtonLabel(label: String, pressed: Boolean, sizeSp: Float, app
     val colors = LocalTouchSkin.current
     val form = LocalTouchSkinForm.current
     val appearance = LocalTouchButtonAppearances.current[appearanceKey]
+    if (appearance?.customIcon != null) {
+        val bitmap = remember(appearance.customIcon) { decodeTouchButtonImage(appearance.customIcon)?.asImageBitmap() }
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = appearance.label.ifBlank { label },
+                modifier = Modifier.size((sizeSp * 1.5f).dp),
+                alpha = colors.glyphFor(pressed).alpha,
+            )
+            return
+        }
+    }
     val icon = TouchButtonIcon.entries.firstOrNull { it.name == appearance?.icon }
     if (icon != null) {
         Icon(icon.vector, contentDescription = appearance?.label?.takeIf { it.isNotBlank() } ?: stringResource(icon.labelRes),
@@ -757,6 +772,7 @@ internal fun TouchControllerSkinPreview(
     style: TouchControllerStyle,
     tint: ControllerThemeRgb?,
     opacity: Float,
+    buttonBackgroundOpacity: Float,
     showLabels: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -764,8 +780,8 @@ internal fun TouchControllerSkinPreview(
         tint?.let { Color(it.r.coerceIn(0, 255), it.g.coerceIn(0, 255), it.b.coerceIn(0, 255)) }
             ?: defaultTouchSkinAccent(style)
     }
-    val colors = remember(style, opacity, accent) {
-        touchSkinColors(style, opacity.coerceAtLeast(0.6f), accent)
+    val colors = remember(style, opacity, accent, buttonBackgroundOpacity) {
+        touchSkinColors(style, opacity, accent, buttonBackgroundOpacity)
     }
     val form = remember(style) { touchSkinForm(style) }
     CompositionLocalProvider(

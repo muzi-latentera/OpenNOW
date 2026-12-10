@@ -40,10 +40,15 @@ val liveCatalogTopAdUnit = "ca-app-pub-7122298728977161/6903384802"
 val liveCatalogInlineAdUnit = "ca-app-pub-7122298728977161/1978231300"
 val testCatalogAdUnit = "ca-app-pub-3940256099942544/2247696110"
 val liveColoursAdUnit = "ca-app-pub-7122298728977161/7896458732"
+val liveQueueBannerAdUnit = "ca-app-pub-7122298728977161/4335216154"
 
 android {
     namespace = "com.opencloudgaming.opennow"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.opencloudgaming.opennow"
@@ -54,8 +59,8 @@ android {
         // target changes are audited; LAN access is permission-gated at its feature boundary.
         //noinspection EditedTargetSdkVersion
         targetSdk = 37
-        versionCode = 212
-        versionName = "2.5.6"
+        versionCode = 222
+        versionName = "2.6.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "APK_UPDATES_SUPPORTED", (!buildingPlayReleaseBundle).toString())
@@ -76,10 +81,12 @@ android {
             val topCatalogUnit = if (liveAdsInDebug) liveCatalogTopAdUnit else testCatalogAdUnit
             val inlineCatalogUnit = if (liveAdsInDebug) liveCatalogInlineAdUnit else testCatalogAdUnit
             val coloursUnit = if (liveAdsInDebug) liveColoursAdUnit else "ca-app-pub-3940256099942544/5224354917"
+            val queueBannerUnit = if (liveAdsInDebug) liveQueueBannerAdUnit else "ca-app-pub-3940256099942544/9214589741"
             manifestPlaceholders["storeAdMobAppId"] = appId
             buildConfigField("String", "CATALOG_TOP_NATIVE_AD_UNIT_ID", "\"$topCatalogUnit\"")
             buildConfigField("String", "CATALOG_INLINE_NATIVE_AD_UNIT_ID", "\"$inlineCatalogUnit\"")
             buildConfigField("String", "COLOURS_REWARDED_AD_UNIT_ID", "\"$coloursUnit\"")
+            buildConfigField("String", "QUEUE_BANNER_AD_UNIT_ID", "\"$queueBannerUnit\"")
         }
         release {
             isMinifyEnabled = true
@@ -88,6 +95,7 @@ android {
             buildConfigField("String", "CATALOG_TOP_NATIVE_AD_UNIT_ID", "\"$liveCatalogTopAdUnit\"")
             buildConfigField("String", "CATALOG_INLINE_NATIVE_AD_UNIT_ID", "\"$liveCatalogInlineAdUnit\"")
             buildConfigField("String", "COLOURS_REWARDED_AD_UNIT_ID", "\"$liveColoursAdUnit\"")
+            buildConfigField("String", "QUEUE_BANNER_AD_UNIT_ID", "\"$liveQueueBannerAdUnit\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -217,44 +225,46 @@ kotlin {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.08.00"))
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.08.00"))
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
 
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.browser:browser:1.10.0")
     // Play App Update still requests Fragment 1.0.0 transitively through Play Services.
-    implementation("androidx.fragment:fragment:1.9.0")
+    implementation("androidx.fragment:fragment:1.9.1")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.core:core:1.19.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
-    implementation("androidx.media3:media3-common:1.11.0")
-    implementation("androidx.media3:media3-exoplayer:1.11.0")
-    implementation("androidx.media3:media3-ui:1.11.0")
-    implementation("androidx.work:work-runtime:2.11.2")
+    implementation("androidx.core:core:1.19.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.media3:media3-common:1.11.1")
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
+    implementation("androidx.work:work-runtime:2.12.0")
 
-    implementation("io.coil-kt.coil3:coil-compose:3.5.0")
-    implementation("io.coil-kt.coil3:coil-network-okhttp:3.5.0")
+    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
 
-    implementation("com.squareup.okhttp3:logging-interceptor:5.5.0")
-    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.5.0")
-    implementation("com.squareup.okhttp3:okhttp:5.5.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:5.5.1")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.5.1")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.google.android.play:app-update:2.1.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("com.google.android.gms:play-services-ads:25.5.0")
     implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.mlkit:language-id:17.0.6")
-    // Includes upstream Android AudioRecord restart and stopped-transceiver stats crash fixes.
-    implementation("io.github.webrtc-sdk:android:144.7559.14")
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
+    // Verify the buildSrc audio and texture transforms when updating WebRTC.
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    implementation("org.snakeyaml:snakeyaml-engine:3.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("org.snakeyaml:snakeyaml-engine:3.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

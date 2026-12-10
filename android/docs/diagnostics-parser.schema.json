@@ -137,6 +137,9 @@
                         "activeSettings": {
                             "$ref": "#/$defs/StreamSettings"
                         },
+                        "dlssOverrides": {
+                            "$ref": "#/$defs/DlssOverrides"
+                        },
                         "storage": {
                             "$ref": "#/$defs/StorageAddon"
                         },
@@ -1079,14 +1082,28 @@
                         },
                         "characterLimit": {
                             "type": "integer"
+                        },
+                        "byteLimit": {
+                            "type": "integer"
                         }
                     },
                     "required": [
                         "truncated",
-                        "originalCharacters",
-                        "characterLimit"
+                        "originalCharacters"
                     ],
-                    "additionalProperties": true
+                    "additionalProperties": true,
+                    "anyOf": [
+                        {
+                            "required": [
+                                "byteLimit"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "characterLimit"
+                            ]
+                        }
+                    ]
                 }
             },
             "required": [
@@ -1677,6 +1694,34 @@
             "required": [],
             "additionalProperties": true
         },
+        "DlssOverrides": {
+            "type": "object",
+            "properties": {
+                "srMode": {
+                    "type": "integer"
+                },
+                "srModel": {
+                    "type": "integer"
+                },
+                "srScale": {
+                    "type": "integer"
+                },
+                "rrModel": {
+                    "type": "integer"
+                },
+                "fgMode": {
+                    "type": "integer"
+                },
+                "fgModel": {
+                    "type": "integer"
+                },
+                "fgMultiplier": {
+                    "type": "integer"
+                }
+            },
+            "required": [],
+            "additionalProperties": true
+        },
         "StorageAddon": {
             "type": "object",
             "properties": {
@@ -2025,14 +2070,14 @@
                 "signalingUrl": {
                     "type": "string"
                 },
-                "nativeTransportRequired": {
-                    "type": "boolean"
-                },
                 "rtspsEndpoints": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "nativeTransportRequired": {
+                    "type": "boolean"
                 },
                 "gpuType": {
                     "anyOf": [
@@ -2700,6 +2745,9 @@
                 "opacity": {
                     "type": "number"
                 },
+                "buttonBackgroundOpacity": {
+                    "type": "number"
+                },
                 "scale": {
                     "type": "number"
                 },
@@ -2919,12 +2967,35 @@
                 },
                 "layoutIndex": {
                     "type": "integer"
+                },
+                "relativePosition": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/TouchOffset"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
                 "id",
                 "actionId"
             ],
+            "additionalProperties": true
+        },
+        "TouchOffset": {
+            "type": "object",
+            "properties": {
+                "x": {
+                    "type": "number"
+                },
+                "y": {
+                    "type": "number"
+                }
+            },
+            "required": [],
             "additionalProperties": true
         },
         "TouchExtraButtonCombo": {
@@ -2963,19 +3034,6 @@
                             "LeftAndRightTriggers"
                         ]
                     }
-                }
-            },
-            "required": [],
-            "additionalProperties": true
-        },
-        "TouchOffset": {
-            "type": "object",
-            "properties": {
-                "x": {
-                    "type": "number"
-                },
-                "y": {
-                    "type": "number"
                 }
             },
             "required": [],
@@ -3031,6 +3089,26 @@
                 },
                 "sizeScale": {
                     "type": "number"
+                },
+                "aimOnDrag": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "customIcon": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [],

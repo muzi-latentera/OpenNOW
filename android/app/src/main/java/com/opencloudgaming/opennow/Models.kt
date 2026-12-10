@@ -248,6 +248,7 @@ data class StreamSettings(
 
 internal fun StreamSettings.withUserStreamOptionsFrom(source: StreamSettings): StreamSettings =
     copy(
+        gameLanguage = source.gameLanguage,
         microphoneMode = source.microphoneMode,
         videoOutput = source.videoOutput,
         microphoneDeviceId = source.microphoneDeviceId,
@@ -404,6 +405,8 @@ data class KeyboardOverlayButton(
     val actionId: String,
     /** Stable initial grid slot; moving the button stores an orientation-specific offset instead. */
     val layoutIndex: Int = -1,
+    /** Optional position in the movable area, measured from the physical top-left. */
+    val relativePosition: TouchOffset? = null,
 )
 
 /**
@@ -430,6 +433,7 @@ data class AndroidTouchSettings(
     /** Individually movable keyboard/mouse buttons; not limited by the gamepad's extra-button count. */
     val keyboardButtons: List<KeyboardOverlayButton> = defaultKeyboardOverlayButtons(),
     val opacity: Float = 0.82f,
+    val buttonBackgroundOpacity: Float = 1f,
     val scale: Float = 1f,
     val buttonScale: Float = 1.102468f,
     val stickScale: Float = 1f,
@@ -479,7 +483,7 @@ data class AndroidTouchSettings(
     val rightOffsetXDp: Float = 0f,
     val rightOffsetYDp: Float = 0f,
     val mouseDirectClick: Boolean = false,
-    val mouseButtonDragEnabled: Boolean = true,
+    val mouseButtonDragEnabled: Boolean = false,
     /** Opt-in: relative slides and completed double taps for absolute clicks. */
     val experimentalSlideDirectClick: Boolean = false,
     val nativeTouchMode: NativeTouchMode = NativeTouchMode.Auto,
@@ -573,6 +577,7 @@ data class AndroidTouchSettings(
         val defaultSettings = AndroidTouchSettings()
         return this.copy(
             opacity = defaultSettings.opacity,
+            buttonBackgroundOpacity = defaultSettings.buttonBackgroundOpacity,
             scale = defaultSettings.scale,
             buttonScale = defaultSettings.buttonScale,
             stickScale = defaultSettings.stickScale,
@@ -606,6 +611,7 @@ internal const val GAME_BORDERS_DEFAULT_VERSION = 1
 @Serializable
 data class AppSettings(
     val stream: StreamSettings = StreamSettings(),
+    val dlssOverrides: DlssOverrides = DlssOverrides(),
     /** Persisted SAF tree URI used for subsequent stream recordings. */
     val recordingDirectoryUri: String? = null,
     val streamPreset: StreamPreset = StreamPreset.Recommended,
@@ -673,6 +679,7 @@ data class AppSettings(
     /** Opt-in experimental console shell. */
     val experimentalSpaceUi: Boolean = false,
     val hideStreamButtons: Boolean = false,
+    val showTouchControlsStatusButton: Boolean = false,
     val streamKeyboardClearConfirmationDisabled: Boolean = false,
     val streamKeyboardButtonPosition: StreamKeyboardButtonPosition = StreamKeyboardButtonPosition(),
     val showAntiAfkIndicator: Boolean = true,
@@ -1604,6 +1611,7 @@ data class SubscriptionInfo(
     val isUnlimited: Boolean = false,
     val storageAddon: StorageAddon? = null,
     val entitledResolutions: List<EntitledResolution> = emptyList(),
+    val dlssOverrideEntitlements: DlssOverrideEntitlements? = null,
 )
 
 @Serializable

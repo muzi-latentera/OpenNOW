@@ -222,7 +222,17 @@ internal fun sanitizeDiagnosticParserJson(element: JsonElement): JsonElement = w
 internal fun diagnosticParserBlock(data: JsonElement): String =
     "<parser>\n${data.toString().replace("<", "\\u003c")}\n</parser>"
 
-private fun sanitizeDiagnosticText(raw: String): String {
+internal fun diagnosticReadableReport(raw: String): String {
+    val text = raw.trimEnd()
+    val human = if (text.endsWith("\n</parser>")) text.substringBeforeLast("\n<parser>\n") else text
+    return sanitizeDiagnosticText(
+        human.trimEnd().removeSuffix("[Machine-readable JSON — schema 2]").trimEnd()
+            .replace("; full payloads in parser block]", "; request summaries]")
+            .replace(" | input evidence in parser.lastCompletedStream.input", ""),
+    )
+}
+
+internal fun sanitizeDiagnosticText(raw: String): String {
     var sanitized = DIAGNOSTIC_BEARER_PATTERN.replace(raw, "Bearer [redacted]")
     sanitized = DIAGNOSTIC_JSON_SECRET_PATTERN.replace(sanitized) { "${it.groupValues[1]}\"[redacted]\"" }
     sanitized = redactDiagnosticText(sanitized)
@@ -278,12 +288,16 @@ internal fun renderDiagnosticReport(
     humanText: String,
     data: JsonObject,
     apiEntries: List<DiagnosticApiEntry>? = null,
+    forHistory: Boolean = false,
 ): String {
     // Only immutable API entries supply cached redaction; all other report fields are still
     // sanitized on every capture. Generic callers with data.api retain full sanitization.
     val current = if (apiEntries == null) data else JsonObject(data - "api")
     val sanitized = sanitizeDiagnosticParserJson(current).jsonObject
     val complete = if (apiEntries == null) sanitized else JsonObject(sanitized +
-        ("api" to JsonArray(apiEntries.map { it.sanitizedExport })))
-    return sanitizeDiagnosticText(humanText).trimEnd() + "\n\n" + diagnosticParserBlock(complete)
+        ("api" to JsonArray(apiEntries.map { if (forHistory) it.sanitizedHistoryExport else it.sanitizedExport })))
+    val report = sanitizeDiagnosticText(humanText).trimEnd() + "\n\n" + diagnosticParserBlock(complete)
+    return boundDiagnosticSnapshot(
+        report, if (forHistory) DIAGNOSTIC_HISTORY_TEXT_BYTES else DIAGNOSTIC_CURRENT_EXPORT_BYTES, complete,
+    )
 }
