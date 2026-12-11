@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -148,6 +149,7 @@ enum class StreamStopOrigin {
     QueueCancel,
     MinimizedQueueCancel,
     TvRemote,
+    ExternalSwitch,
 }
 
 internal class StreamSessionRecoveryTracker {
@@ -655,6 +657,8 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
     private var gameDetailsJob: Job? = null
     private var launchJob: Job? = null
     private var printedWasteLoadJob: Job? = null
+    private var externalSwitchJob: Job? = null
+    private var pendingExternalLaunch: Intent? = null
     private var activeSubscriptionJob: Job? = null
     private var pendingActiveSessionLaunch: PendingActiveSessionLaunch? = null
     private var launchInputModeChoice: CompletableDeferred<LaunchInputModeChoice>? = null
@@ -4620,7 +4624,43 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                 androidTvProfile = androidTvProfile,
             )
         }
-        if (state.value.streamStatus != "idle" || launchJob?.isActive == true) return
+        val activeGame = state.value.streamGame
+        val sameRequestedGame = activeGame != null && (
+            activeGame.id == id || activeGame.uuid == id || activeGame.launchAppId == id ||
+                activeGame.id == game.id || activeGame.uuid == game.uuid ||
+                activeGame.variants.any { it.id == id } || game.variants.any { it.id == activeGame.id }
+        )
+        if (state.value.streamStatus != "idle" || launchJob?.isActive == true || externalSwitchJob?.isActive == true) {
+            // A new game from the launcher while this client is still queueing, streaming or stopping
+            // another. End the old one and start the requested one; never leave the old game on screen
+            // (Nova, 11 Dec: Onimusha from CreteOS showed the leftover Phantom Blade Zero session).
+            if (sameRequestedGame && state.value.streamStatus != "stopping" && externalSwitchJob?.isActive != true) return
+            recordDebugEvent(
+                "launch",
+                "External switch from=${activeGame?.title.orEmpty()} to=${game.title} status=${state.value.streamStatus}",
+            )
+            pendingExternalLaunch = intent
+            if (state.value.streamStatus != "stopping") stopStream(StreamStopOrigin.ExternalSwitch)
+            if (externalSwitchJob?.isActive != true) {
+                externalSwitchJob = viewModelScope.launch {
+                    val idle = withTimeoutOrNull(45_000L) {
+                        state.first { it.streamStatus == "idle" }
+                        true
+                    } ?: false
+                    val queued = pendingExternalLaunch
+                    pendingExternalLaunch = null
+                    externalSwitchJob = null
+                    if (!idle) {
+                        _state.update {
+                            it.copy(error = "The previous game did not close in time. Exit its stream, then try again.")
+                        }
+                        return@launch
+                    }
+                    queued?.let(::handleExternalLaunchIntent)
+                }
+            }
+            return
+        }
         creteLaunchToken = intent.getStringExtra("CreteSessionToken")
             ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && getApplication<Application>().packageName.endsWith(".crete") }
         creteLaunchStarted = false
