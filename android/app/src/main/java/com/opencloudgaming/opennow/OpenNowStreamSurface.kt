@@ -622,7 +622,7 @@ internal fun StreamScreen(
     }
 
     LaunchedEffect(streamReady, state.settings.androidStreamGuideDismissed, session?.sessionId) {
-        val shouldOpenGuide = streamReady && !state.settings.androidStreamGuideDismissed
+        val shouldOpenGuide = streamReady && !state.settings.androidStreamGuideDismissed && !CreteBuild.active
         streamGuideOpen = shouldOpenGuide
         if (shouldOpenGuide) {
             streamGuideStep = StreamGuideStep.OpenControls
@@ -653,7 +653,7 @@ internal fun StreamScreen(
         if (
             !tvProfile &&
             touchControlsSuppressedByPhysicalController &&
-            !state.settings.androidPhysicalControllerPromptDismissed &&
+            !state.settings.androidPhysicalControllerPromptDismissed && !CreteBuild.active &&
             !physicalControllerPromptHandled &&
             !streamGuideOpen &&
             !controlsOpen &&

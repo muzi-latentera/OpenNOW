@@ -192,6 +192,7 @@ internal class AdConsent : ViewModel() {
 }
 
 internal suspend fun initializeGoogleAds(app: Context): Boolean {
+    if (CreteBuild.active) return false
     val initialization = synchronized(adsInitializationLock) {
         val current = adsInitialization
         if (current != null && SystemClock.elapsedRealtime() < adsInitializationRetryAtMs) {

@@ -503,6 +503,10 @@ internal fun shouldHydrateGameDetails(game: GameInfo): Boolean =
 class OpenNowViewModel(application: Application) : AndroidViewModel(application) {
     private var creteLaunchToken: String? = null
     private var creteLaunchStarted = false
+    private val _creteLaunchCover = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** A CreteOS launch is starting: cover the store until the queue/stream page or a question appears. */
+    val creteLaunchCover: kotlinx.coroutines.flow.StateFlow<Boolean> = _creteLaunchCover
+    private var creteLaunchCoverJob: kotlinx.coroutines.Job? = null
     private val creteStreamReport = CreteStreamReport()
 
     private fun publishCreteStreamEvent(started: Boolean) {
@@ -3184,7 +3188,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
             val application = getApplication<Application>()
             val currentSettings = state.value.settings
             if (
-                !skipBatteryOptimizationPrompt &&
+                !skipBatteryOptimizationPrompt && !CreteBuild.active &&
                 shouldPromptForBatteryOptimization(
                     deviceHasBattery = deviceHasBattery(application),
                     ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(application),
@@ -4664,6 +4668,21 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         creteLaunchToken = intent.getStringExtra("CreteSessionToken")
             ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && getApplication<Application>().packageName.endsWith(".crete") }
         creteLaunchStarted = false
+        if (creteLaunchToken != null && CreteBuild.active) {
+            _creteLaunchCover.value = true
+            creteLaunchCoverJob?.cancel()
+            creteLaunchCoverJob = viewModelScope.launch {
+                withTimeoutOrNull(120_000L) {
+                    state.first {
+                        it.page == AppPage.Stream || it.error != null || it.pendingStoreChoiceGame != null ||
+                            it.pendingPrintedWasteGame != null || it.pendingMembershipNotice != null ||
+                            it.pendingLaunchRecovery != null || it.pendingBatteryOptimizationLaunch != null ||
+                            it.authSession == null
+                    }
+                }
+                _creteLaunchCover.value = false
+            }
+        }
         creteStreamReport.reset()
         val requestedVariant = game.variants.firstOrNull { it.id == id }
         play(requestedVariant?.let { game.withSelectedVariant(it.id) } ?: game,

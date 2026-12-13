@@ -557,7 +557,23 @@ fun OpenNowApp(
     val actualState by viewModel.screenState.collectAsStateWithLifecycle()
     val state = rememberDemoPresentation(actualState)
     CompositionLocalProvider(LocalDemoMode provides actualState.settings.demoMode) {
-        OpenNowAppContent(viewModel, state, onMicrophoneCaptureActiveChange)
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+            OpenNowAppContent(viewModel, state, onMicrophoneCaptureActiveChange)
+            // CreteOS build: a CreteOS launch shows a plain loading screen, not the store, until the
+            // queue or stream appears (13 Dec: the store, with an advert, showed before every game).
+            val creteCover by viewModel.creteLaunchCover.collectAsStateWithLifecycle()
+            if (creteCover && state.page != AppPage.Stream) {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color(0xFF05070B)),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = androidx.compose.ui.graphics.Color(0xFFE8BE75),
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -40,6 +40,7 @@ class OpenNowApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        CreteBuild.init(this)
         javaCrashDiagnostics.loadPrevious()
         val androidCrashHandler = Thread.getDefaultUncaughtExceptionHandler()
             ?: Thread.UncaughtExceptionHandler { _, _ ->

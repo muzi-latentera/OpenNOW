@@ -789,7 +789,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestQueueNotificationPermissionIfNeeded(state: OpenNowUiState) {
-        if (notificationPermissionRequested) return
+        if (notificationPermissionRequested || CreteBuild.active) return
         if (!shouldShowQueueLaunchStatus(state)) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return

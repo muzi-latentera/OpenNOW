@@ -49,6 +49,7 @@ private val QueueBannerVerticalPadding = 8.dp
 
 @Composable
 internal fun QueueBannerAd(sessionId: String, containerColor: Color) {
+    if (CreteBuild.active) return
     val activity = LocalActivity.current as? ComponentActivity ?: return
     BoxWithConstraints(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),

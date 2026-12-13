@@ -94,6 +94,7 @@ internal class CatalogAdSlots(gameCount: Int, val interval: Int) {
 }
 
 internal fun canShowCatalogAds(state: OpenNowUiState): Boolean {
+    if (CreteBuild.active) return false
     if ((state.page != AppPage.Home && state.page != AppPage.Library) || state.androidPictureInPictureActive) return false
     if (state.streamStatus == "idle") return true
     if (state.streamStatus != "queue" || !state.streamLaunchMinimized ||
