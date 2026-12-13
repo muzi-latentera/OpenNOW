@@ -66,6 +66,14 @@ internal object CreteEngineControl {
 
     @Volatile var controller: Controller? = null
 
+    /** Ask CreteOS (this app's main process) to open its game menu over the stream. */
+    fun requestCreteMenu(context: android.content.Context) {
+        runCatching {
+            context.sendBroadcast(Intent("io.latent.creteos.action.OPEN_GAME_MENU").setPackage(context.packageName),
+                "io.latent.creteos.permission.STREAM_STATS")
+        }
+    }
+
     fun state(): Bundle = Bundle().apply {
         val current = controller
         putBoolean(KEY_ACTIVE, current != null)
