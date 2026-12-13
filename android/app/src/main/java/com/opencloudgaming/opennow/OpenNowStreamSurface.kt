@@ -598,10 +598,12 @@ internal fun StreamScreen(
         // Built into CreteOS: hold Start and Back open CreteOS's game menu, whose Stream settings hold this panel's
         // settings and whose End session replaces the exit dialog (owner, 13 Dec).
         NativeStreamInputRouter.setSystemMenuHandler {
-            if (CreteBuild.embedded) CreteEngineControl.requestCreteMenu(context) else openControls("input-shortcut")
+            if (CreteBuild.embedded) CreteEngineControl.requestCreteMenu(context) { openControls("input-shortcut") }
+            else openControls("input-shortcut")
         }
         NativeStreamInputRouter.setSystemBackHandler {
-            if (CreteBuild.embedded) CreteEngineControl.requestCreteMenu(context) else handleStreamBack()
+            if (CreteBuild.embedded) CreteEngineControl.requestCreteMenu(context) { handleStreamBack() }
+            else handleStreamBack()
         }
     }
 

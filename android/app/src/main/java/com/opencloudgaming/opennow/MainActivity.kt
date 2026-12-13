@@ -261,7 +261,14 @@ class MainActivity : ComponentActivity() {
 
     /** Whether the window is see-through for CreteOS's launch cover (Theme.CreteEngine starts that way). */
     private var creteSeeThroughApplied: Boolean? = null
-    private val creteCancelHold = Runnable { if (creteSeeThroughApplied == true) viewModel.stopForCreteOS() }
+    // Holding B on CreteOS's cover cancels like CreteOS's own cover: end the launch and close this screen (it is
+    // invisible; left open it took every key and CreteOS beneath could not be used, 13 Dec review).
+    private val creteCancelHold = Runnable {
+        if (creteSeeThroughApplied == true) {
+            finishAfterCreteStop = true
+            viewModel.stopForCreteOS()
+        }
+    }
 
     private fun applyCreteSeeThrough(seeThrough: Boolean) {
         if (!CreteBuild.embedded || creteSeeThroughApplied == seeThrough) return

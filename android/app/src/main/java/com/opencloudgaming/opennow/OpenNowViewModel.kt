@@ -3336,6 +3336,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                     ?: catalogRepository.resolveLaunchAppId(token, candidateId, baseUrl)
                     ?: error("Could not resolve numeric appId for ${launchGame.title}")
                 recordDebugEvent("launch", "Resolved appId=$launchAppId candidate=$candidateId game=${launchGame.title}")
+                if (creteLaunchToken != null) creteLaunchAppId = launchAppId.toIntOrNull()
 
                 _state.update { it.copy(launchPhase = "Checking active sessions") }
                 val active = sessionRepository.getActiveSessions(token, baseUrl, settings)
@@ -3651,11 +3652,14 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                     .onFailure { error -> recordDebugEvent("stream", "Failed to stop cloud session ${session.shortDebugId()} error=${error.debugMessage()}") }
             } else if (auth != null) {
                 val token = auth.tokens.idToken ?: auth.tokens.accessToken
-                val active = snapshot.activeSession
+                val active = (snapshot.activeSession
                     ?: runCatching {
                         sessionRepository.getActiveSessions(token, effectiveStreamingBaseUrl(auth), streamSettings)
                             .firstOrNull { it.status in setOf(1, 2, 3) }
-                    }.getOrNull()
+                    }.getOrNull())
+                    // CreteOS cancelling before its session exists: only the session of the game it asked for, never
+                    // one the account has on another device (13 Dec review).
+                    ?.takeIf { origin != StreamStopOrigin.CreteOS || it.appId == creteLaunchAppId }
                 if (active != null) {
                     recordDebugEvent("stream", "Cloud stop request started origin=$origin activeSession=${active.shortDebugId()}")
                     runCatching { sessionRepository.stopActiveSession(token, active, streamSettings) }
@@ -4342,6 +4346,17 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private var creteSignInLaunchJob: kotlinx.coroutines.Job? = null
+    /** The game a CreteOS launch asked for (CloudMatch app id), so its stop never ends another game's session. */
+    @Volatile private var creteLaunchAppId: Int? = null
+
+    private fun adoptCreteLaunchOfRunningStream(intent: Intent) {
+        val token = intent.getStringExtra("CreteSessionToken")
+            ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && CreteBuild.active } ?: return
+        creteLaunchToken = token
+        creteLaunchStarted = false
+        val showing = if (CreteBuild.embedded) _creteFrameShown.value else state.value.streamStatus == "streaming"
+        if (showing) publishCreteStreamEvent(started = true)
+    }
 
     /**
      * Built into CreteOS: a CreteOS launch is under way and nothing here needs the player yet (finding, queueing,
@@ -4743,7 +4758,12 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
             // A new game from the launcher while this client is still queueing, streaming or stopping
             // another. End the old one and start the requested one; never leave the old game on screen
             // (Nova, 11 Dec: Onimusha from CreteOS showed the leftover Phantom Blade Zero session).
-            if (sameRequestedGame && state.value.streamStatus != "stopping" && externalSwitchJob?.isActive != true) return
+            if (sameRequestedGame && state.value.streamStatus != "stopping" && externalSwitchJob?.isActive != true) {
+                // CreteOS asked again for the game already streaming (it restarted and lost track): take its new
+                // launch, so it learns the stream runs and its End session reaches this session (13 Dec review).
+                adoptCreteLaunchOfRunningStream(intent)
+                return
+            }
             recordDebugEvent(
                 "launch",
                 "External switch from=${activeGame?.title.orEmpty()} to=${game.title} status=${state.value.streamStatus}",

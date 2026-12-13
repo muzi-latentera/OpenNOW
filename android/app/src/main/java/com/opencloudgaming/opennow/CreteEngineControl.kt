@@ -66,12 +66,22 @@ internal object CreteEngineControl {
 
     @Volatile var controller: Controller? = null
 
-    /** Ask CreteOS (this app's main process) to open its game menu over the stream. */
-    fun requestCreteMenu(context: android.content.Context) {
-        runCatching {
-            context.sendBroadcast(Intent("io.latent.creteos.action.OPEN_GAME_MENU").setPackage(context.packageName),
-                "io.latent.creteos.permission.STREAM_STATS")
-        }
+    /**
+     * Ask CreteOS (this app's main process) to open its game menu over the stream. If CreteOS cannot open it (no
+     * accessibility service, no launch it can show a menu for), [fallback] runs: this screen's own panel or exit
+     * dialog, so the player is never left without a way out (13 Dec review).
+     */
+    fun requestCreteMenu(context: android.content.Context, fallback: () -> Unit) {
+        val sent = runCatching {
+            context.sendOrderedBroadcast(Intent("io.latent.creteos.action.OPEN_GAME_MENU").setPackage(context.packageName),
+                "io.latent.creteos.permission.STREAM_STATS",
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: android.content.Context, i: Intent) {
+                        if (resultCode != android.app.Activity.RESULT_OK) fallback()
+                    }
+                }, Handler(Looper.getMainLooper()), android.app.Activity.RESULT_CANCELED, null, null)
+        }.isSuccess
+        if (!sent) fallback()
     }
 
     fun state(): Bundle = Bundle().apply {
@@ -88,12 +98,15 @@ class CreteEngineControlService : Service() {
         if (message.what == CreteEngineControl.MSG_PERFORM) {
             val key = message.data?.getString(CreteEngineControl.KEY_ITEM)
             val direction = message.data?.getInt(CreteEngineControl.KEY_DIRECTION) ?: 0
-            if (key != null) {
+            // Keys and the keyboard: CreteOS closes its menu first and asks for a short wait, so they reach the
+            // stream rather than CreteOS's menu window.
+            val delayMs = (message.data?.getLong(KEY_DELAY_MS) ?: 0L).coerceIn(0L, 2_000L)
+            if (key != null) Handler(Looper.getMainLooper()).postDelayed({
                 val controller = CreteEngineControl.controller
                 android.util.Log.i(TAG, "CreteOS changes $key ($direction)${if (controller == null) ": no stream screen" else ""}")
                 runCatching { controller?.perform(key, direction) }
                     .onFailure { android.util.Log.w(TAG, "Could not change $key", it) }
-            }
+            }, delayMs)
         }
         if (reply != null) {
             // Let the stream screen recompose with the change before reading it back.
@@ -107,7 +120,10 @@ class CreteEngineControlService : Service() {
 
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
-    private companion object { const val TAG = "CreteEngineControl" }
+    private companion object {
+        const val TAG = "CreteEngineControl"
+        const val KEY_DELAY_MS = "delayMs"
+    }
 }
 
 /** Registers the stream screen's settings with [CreteEngineControl] while it is shown (CreteOS builds only). */
