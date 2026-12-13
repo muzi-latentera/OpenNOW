@@ -62,33 +62,9 @@
             android:taskAffinity="io.latent.creteos.gfn"
             android:supportsPictureInPicture="false"
             android:windowSoftInputMode="adjustResize">
-            <!-- CreteOS's GeForce NOW launch link (same app: reachable although not exported). -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="opennow" />
-            </intent-filter>
-            <!-- NVIDIA sign-in returns to a localhost address (OAuth redirect). -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" android:host="localhost" android:port="2259" />
-                <data android:scheme="http" android:host="localhost" android:port="6460" />
-                <data android:scheme="http" android:host="localhost" android:port="7119" />
-                <data android:scheme="http" android:host="localhost" android:port="8870" />
-                <data android:scheme="http" android:host="localhost" android:port="9096" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" android:host="127.0.0.1" android:port="2259" />
-                <data android:scheme="http" android:host="127.0.0.1" android:port="6460" />
-                <data android:scheme="http" android:host="127.0.0.1" android:port="7119" />
-                <data android:scheme="http" android:host="127.0.0.1" android:port="8870" />
-                <data android:scheme="http" android:host="127.0.0.1" android:port="9096" />
-            </intent-filter>
+            <!-- No intent filters: CreteOS starts this screen by name (EmbeddedGfn). A VIEW filter on a non-exported
+                 activity made every implicit VIEW intent in CreteOS look unsafe to lint, and the localhost sign-in
+                 filters could never be reached (sign-in uses its own local callback server). -->
         </activity>
     </application>
 </manifest>

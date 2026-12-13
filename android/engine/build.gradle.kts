@@ -129,3 +129,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.snakeyaml:snakeyaml-engine:3.2")
 }
+
+// The engine's sources are OpenNOW's own app sources, linted there. Analysing them again for CreteOS's lint ran out of
+// memory in OpenNowStreamSurface.kt (13 Dec, 10 GB heap), so the library takes no lint analysis of its own.
+tasks.configureEach {
+    if (name.startsWith("lintAnalyze") || name.startsWith("generate") && name.endsWith("LintModel")) enabled = false
+}
