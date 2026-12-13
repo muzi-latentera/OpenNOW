@@ -31,13 +31,23 @@ Item {
 
     function settingsList() {
         return [
-            {key: "stats", label: "Stream statistics", kind: "toggle", value: statsShown},
+            {key: "stats", label: "Stream statistics", kind: "toggle", value: statsMode() !== "off"},
+            {key: "statsMode", label: "Stream statistics", kind: "choice", value: statsMode()},
             {key: "mute", label: "Mute", kind: "toggle", value: muted},
             {key: "microphone", label: "Microphone", kind: "toggle", value: ShellStore.microphoneEnabled === true},
             {key: "antiAfk", label: "Anti-AFK", kind: "toggle", value: ShellStore.antiAfkEnabled === true},
             {key: "frameGeneration", label: "Frame generation", kind: "toggle", value: frameGenerationOn()},
         ]
     }
+
+    // OpenNOW's statistics: off, compact or detailed (Ctrl+N cycles them; CreteOS's menu follows).
+    function statsMode() {
+        const overlay = String(AppController.overlay || "")
+        if (overlay === "stream-stats-expanded" || overlay === "desktop-stream-stats-expanded") return "detailed"
+        if (overlay === "stream-stats" || overlay === "desktop-stream-stats") return "compact"
+        return "off"
+    }
+    property string lastStatsMode: "off"
 
     function frameGenerationOn() {
         return String(ShellStore.settings.frameGenerationMode || "off") !== "off"
@@ -54,6 +64,13 @@ Item {
         if (microphone !== lastMicrophone) { lastMicrophone = microphone; CreteOS.setting("microphone", microphone) }
         if (antiAfk !== lastAntiAfk) { lastAntiAfk = antiAfk; CreteOS.setting("antiAfk", antiAfk) }
         if (frameGeneration !== lastFrameGeneration) { lastFrameGeneration = frameGeneration; CreteOS.setting("frameGeneration", frameGeneration) }
+        const mode = statsMode()
+        if (mode !== lastStatsMode) {
+            lastStatsMode = mode
+            statsShown = mode !== "off"
+            CreteOS.setting("statsMode", mode)
+            CreteOS.setting("stats", mode !== "off")
+        }
     }
 
     function quitNow() {
@@ -68,10 +85,12 @@ Item {
         quitNow()
     }
 
-    function showStats(on) {
-        statsShown = on
-        AppController.showOverlay(on ? (window.desktopSurfaceActive ? "desktop-stream-stats" : "stream-stats") : "")
-        CreteOS.setting("stats", on)
+    function showStats(on) { showStatsMode(on ? "compact" : "off") }
+    function showStatsMode(mode) {
+        const prefix = window.desktopSurfaceActive ? "desktop-stream-stats" : "stream-stats"
+        statsShown = mode !== "off"
+        AppController.showOverlay(mode === "detailed" ? prefix + "-expanded" : mode === "compact" ? prefix : "")
+        // Reported by reportLiveChanges once the overlay has changed.
     }
 
     function tick() {
@@ -195,7 +214,9 @@ Item {
             for (const item of bridge.settingsList()) CreteOS.setting(item.key, item.value)
         }
         function onSetRequested(key, value) {
-            if (key === "stats") {
+            if (key === "statsMode") {
+                bridge.showStatsMode(["off", "compact", "detailed"].indexOf(String(value)) >= 0 ? String(value) : "off")
+            } else if (key === "stats") {
                 bridge.showStats(value === true)
             } else if (key === "mute") {
                 bridge.muted = value === true
