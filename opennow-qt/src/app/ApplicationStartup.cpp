@@ -201,6 +201,7 @@ static int runApplicationSession(int argc, char *argv[], QString &restartExecuta
     // CreteOS mode: CreteOS starts and owns this copy (its own instance, no opennow:// association).
     const bool creteMode = CreteIpc::instance()->startFromArguments(arguments);
     application.setProperty("creteMode", creteMode);
+    if (creteMode) CreteIpc::installCrashDumps();
     SingleInstance singleInstance;
     if (!arguments.contains(u"--allow-multiple-instances"_s) && !creteMode) {
         const auto acquisition = singleInstance.acquire(arguments);

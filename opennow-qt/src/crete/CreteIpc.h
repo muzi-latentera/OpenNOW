@@ -59,6 +59,10 @@ public:
     Q_INVOKABLE void setting(const QString &key, const QVariant &value);
     Q_INVOKABLE void ended(const QString &reason, const QString &message = {});
 
+    // CreteOS mode: an unhandled crash writes a minidump to <data>/crash/ (OPENNOW_DATA_DIR), so
+    // CreteOS can say what crashed (13 Dec: one access violation in ntdll with no dump kept).
+    static void installCrashDumps();
+
     // At exit: the last word if nothing was said, and wait for it to be written.
     void finish(const QString &fallbackReason);
 

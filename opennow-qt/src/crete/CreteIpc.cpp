@@ -13,8 +13,12 @@
 #include <windows.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <dbghelp.h>
 #pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "dbghelp.lib")
 #endif
+#include <QDateTime>
+#include <QDir>
 
 using namespace Qt::StringLiterals;
 
@@ -59,6 +63,45 @@ bool CreteIpc::startFromArguments(const QStringList &arguments)
     m_enabled = true;
     qInfo("CreteOS mode: connected to %s", qUtf8Printable(pipe));
     return true;
+}
+
+#ifdef Q_OS_WIN
+namespace {
+wchar_t g_dumpDirectory[MAX_PATH] = {};
+
+LONG WINAPI writeCrashDump(EXCEPTION_POINTERS *exception)
+{
+    // Runs on the crashing thread: no Qt, no allocation beyond the path.
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"%ls\\OpenNOW-%04d%02d%02d-%02d%02d%02d-%lu.dmp", g_dumpDirectory,
+             now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, GetCurrentProcessId());
+    HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+        MINIDUMP_EXCEPTION_INFORMATION info{GetCurrentThreadId(), exception, FALSE};
+        MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
+            static_cast<MINIDUMP_TYPE>(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules),
+            &info, nullptr, nullptr);
+        CloseHandle(file);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+}
+#endif
+
+void CreteIpc::installCrashDumps()
+{
+#ifdef Q_OS_WIN
+    const QString data = qEnvironmentVariable("OPENNOW_DATA_DIR");
+    if (data.isEmpty()) return;
+    const QString directory = QDir(data).filePath(QStringLiteral("crash"));
+    QDir().mkpath(directory);
+    const std::wstring native = QDir::toNativeSeparators(directory).toStdWString();
+    if (native.size() + 1 >= MAX_PATH) return;
+    wcsncpy(g_dumpDirectory, native.c_str(), MAX_PATH - 1);
+    SetUnhandledExceptionFilter(writeCrashDump);
+#endif
 }
 
 void CreteIpc::attachWindow(QWindow *window)
