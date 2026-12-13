@@ -41,7 +41,9 @@ OpenNOW.exe --console --fullscreen --quit-after-session
   - hidden at start;
   - closing never asks to confirm;
   - the bridge is added.
-- **`qml/state/ShellStore.qml`:** the automatic updater is off, so it can't replace this build.
+- **`qml/state/ShellStore.qml`:**
+  - The automatic updater is off, so it can't replace this build.
+  - Sessions are requested as OpenNOW for Android requests them: `accountLinked: true` and the controller-friendly launch mode. Without `accountLinked`, GeForce NOW stopped on Steam's library page for Onimusha: Way of the Sword (13 Dec).
 - **`src/input/ControllerInput.cpp`:** Guide and Back+Start don't open OpenNOW's overlay; CreteOS's game menu replaces it.
 
 ## Build

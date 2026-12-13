@@ -2044,8 +2044,12 @@ QtObject {
             title: selectedGame.title || "GeForce NOW game",
             store: String(selectedVariant && selectedVariant.store || ""),
             supportsInGameSettingsPersistence: Boolean(selectedVariant && selectedVariant.supportsInGameSettingsPersistence),
-            accountLinked: Boolean(selectedVariant && selectedVariant.inLibrary),
-            appLaunchMode: settings.steamBigPictureMode === true
+            // CreteOS mode: as OpenNOW for Android does. Without accountLinked, GeForce NOW signs Steam in
+            // and stops on the game's library page for games not in the GeForce NOW library (13 Dec:
+            // Onimusha: Way of the Sword on Windows; the same account went straight in on Android).
+            accountLinked: (typeof CreteOS !== "undefined" && CreteOS.enabled)
+                || Boolean(selectedVariant && selectedVariant.inLibrary),
+            appLaunchMode: settings.steamBigPictureMode === true || (typeof CreteOS !== "undefined" && CreteOS.enabled)
                 ? "gamepadFriendly" : "default"
         }
         if (storeLaunchTarget && String(storeLaunchTarget.appId) === String(selectedGame.id)
