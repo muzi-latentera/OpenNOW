@@ -105,7 +105,7 @@ internal class AndroidAuthRefreshWorker(
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
-        val application = applicationContext as OpenNowApplication
+        val application = OpenNowRuntime.get(applicationContext)
         val authStore = application.authStore
         val activeSession = authStore.reload().let { state ->
             state.sessions.firstOrNull { it.user.userId == state.activeUserId }

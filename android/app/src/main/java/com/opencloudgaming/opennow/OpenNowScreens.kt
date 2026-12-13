@@ -975,7 +975,7 @@ private fun OpenNowAppContent(
                         !state.pendingGfnMembershipActivation &&
                         state.pendingBatteryOptimizationLaunch == null && state.pendingLaunchRecovery == null &&
                         state.error == null && !state.loginToolsVisible) {
-                        if (!state.supportNoticeDismissed && !state.initializing &&
+                        if (!state.supportNoticeDismissed && !state.initializing && !CreteBuild.active &&
                             !state.boosteroid.signingIn && state.boosteroid.error == null &&
                             !spaceUiEnableConfirmationPending && !state.awaitingLaunchInputModeChoice
                         ) {

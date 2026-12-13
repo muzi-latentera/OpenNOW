@@ -13,7 +13,17 @@ internal object CreteBuild {
     @Volatile var active: Boolean = false
         private set
 
+    /** Built into the CreteOS app itself (the `:engine` module), running in its `:gfn` process. */
+    @Volatile var embedded: Boolean = false
+        private set
+
     fun init(context: Context) {
-        active = context.packageName.endsWith(".crete")
+        embedded = runCatching {
+            context.packageManager.getApplicationInfo(context.packageName, android.content.pm.PackageManager.GET_META_DATA)
+                .metaData?.getBoolean(EMBEDDED_META_DATA, false) == true
+        }.getOrDefault(false)
+        active = embedded || context.packageName.endsWith(".crete")
     }
+
+    const val EMBEDDED_META_DATA = "com.opencloudgaming.opennow.EMBEDDED"
 }

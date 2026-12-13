@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CreteOS embedded engine: the OpenNOW client as a library inside the CreteOS app. Same activity and services
+  as the app, without a launcher entry, in their own process (":gfn") so a stream crash cannot take CreteOS down.
+  Permissions, features and queries come from the app's main manifest (merged from app/src/main).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="io.latent.creteos.permission.STREAM_STATS" />
+    <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.prompt,com.google.mlkit.genai.common" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <application>
+        <meta-data android:name="com.opencloudgaming.opennow.EMBEDDED" android:value="true" />
+        <meta-data android:name="io.latent.creteos.FPS_COUNTER_LEVELS" android:value="2" />
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
+        <receiver android:name="com.opencloudgaming.opennow.CreteFrameCounterReceiver"
+            android:process=":gfn"
+            android:exported="true"
+            android:permission="io.latent.creteos.permission.STREAM_STATS">
+            <intent-filter><action android:name="io.latent.creteos.action.FRAME_COUNTER" /></intent-filter>
+        </receiver>
+        <service
+            android:name="com.opencloudgaming.opennow.AndroidQueueStatusService"
+            android:process=":gfn"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name="com.opencloudgaming.opennow.AndroidStreamKeepAliveService"
+            android:process=":gfn"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback|microphone" />
+        <activity
+            android:name="com.opencloudgaming.opennow.MainActivity"
+            android:process=":gfn"
+            android:theme="@style/Theme.OpenNOW"
+            android:label="GeForce NOW"
+            android:enableOnBackInvokedCallback="false"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.latent.creteos.gfn"
+            android:supportsPictureInPicture="false"
+            android:windowSoftInputMode="adjustResize">
+            <!-- CreteOS's GeForce NOW launch link (same app: reachable although not exported). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="opennow" />
+            </intent-filter>
+            <!-- NVIDIA sign-in returns to a localhost address (OAuth redirect). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="localhost" android:port="2259" />
+                <data android:scheme="http" android:host="localhost" android:port="6460" />
+                <data android:scheme="http" android:host="localhost" android:port="7119" />
+                <data android:scheme="http" android:host="localhost" android:port="8870" />
+                <data android:scheme="http" android:host="localhost" android:port="9096" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="127.0.0.1" android:port="2259" />
+                <data android:scheme="http" android:host="127.0.0.1" android:port="6460" />
+                <data android:scheme="http" android:host="127.0.0.1" android:port="7119" />
+                <data android:scheme="http" android:host="127.0.0.1" android:port="8870" />
+                <data android:scheme="http" android:host="127.0.0.1" android:port="9096" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

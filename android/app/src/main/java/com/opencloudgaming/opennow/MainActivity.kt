@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
             applyPhoneStreamOrientationLock(phoneStreamOrientationLocked)
         }
         volumeControlStream = AudioManager.STREAM_MUSIC
-        val openNowApplication = application as OpenNowApplication
+        val openNowApplication = OpenNowRuntime.get(application)
         pendingExternalLaunchIntent = intent
         setContent {
             var ready by remember { mutableStateOf(false) }
@@ -484,6 +484,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing && startupDataReady && CreteBuild.active) viewModel.onCreteClientClosed()
         externalMousePointerCaptureEnabled = false
         cancelExternalMousePointerCapture()
         if (isFinishing) {

@@ -9,3 +9,4 @@ app/release/
 .kotlin/
 !buildSrc/src/test/
 !buildSrc/src/test/**
+.cxx/

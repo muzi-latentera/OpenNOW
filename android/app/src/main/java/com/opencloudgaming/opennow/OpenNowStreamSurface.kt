@@ -167,7 +167,7 @@ internal fun StreamScreen(
     var controllerMouseAssistEnabled by remember(session?.sessionId) { mutableStateOf(false) }
     var controllerMouseEmulationEnabled by remember(session?.sessionId) { mutableStateOf(state.settings.controllerMouseEmulation) }
     val streamReady = state.isNativeStreamReady()
-    val crashDiagnostics = (context.applicationContext as OpenNowApplication).javaCrashDiagnostics
+    val crashDiagnostics = OpenNowRuntime.get(context).javaCrashDiagnostics
     DisposableEffect(session?.sessionId, streamReady, streamState, streamGuideOpen, controlsOpen) {
         crashDiagnostics.streamContext = "streamReady=$streamReady state=$streamState guide=$streamGuideOpen controls=$controlsOpen"
         onDispose { crashDiagnostics.streamContext = "Stream UI transition or disposal" }

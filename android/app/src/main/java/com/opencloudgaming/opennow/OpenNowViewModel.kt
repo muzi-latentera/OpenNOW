@@ -526,12 +526,14 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         context.sendBroadcast(event, CreteStreamReport.PERMISSION)
         if (!started && creteLaunchStarted) {
             creteLaunchStarted = false
+            // Built into CreteOS, closing this screen already shows CreteOS's own home beneath it.
+            if (CreteBuild.embedded) return
             val returnIntent = context.packageManager.getLaunchIntentForPackage("io.latent.creteos")
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             if (returnIntent != null) runCatching { context.startActivity(returnIntent) }
         }
     }
-    private val openNowApplication = application as OpenNowApplication
+    private val openNowApplication = OpenNowRuntime.get(application)
     private val http: OkHttpClient = openNowApplication.httpClient
     private val settingsStore = SettingsStore(application)
     private val monetizationPreferences = AppMonetizationPreferences(application)
@@ -4273,6 +4275,18 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         if (status == "streaming") publishCreteStreamEvent(started = true)
     }
 
+    /**
+     * The client's screen closed (Back at sign-in, or the player left) before a CreteOS launch ever
+     * streamed: tell CreteOS no session exists, so it ends the launch instead of reporting that a stream
+     * "may still be running" (13 Dec, embedded engine).
+     */
+    internal fun onCreteClientClosed() {
+        if (creteLaunchToken != null && !creteLaunchStarted && state.value.streamStatus == "idle") {
+            creteLaunchStarted = true
+            publishCreteStreamEvent(started = false)
+        }
+    }
+
     fun recordNativeStreamState(message: String) {
         recordDebugEvent("native", "state=$message session=${state.value.streamSession?.shortDebugId().orEmpty()}")
     }
@@ -4666,7 +4680,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         creteLaunchToken = intent.getStringExtra("CreteSessionToken")
-            ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && getApplication<Application>().packageName.endsWith(".crete") }
+            ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && CreteBuild.active }
         creteLaunchStarted = false
         if (creteLaunchToken != null && CreteBuild.active) {
             _creteLaunchCover.value = true

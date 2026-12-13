@@ -14,7 +14,7 @@ internal object CreteFrameCounter {
     private var initialized = false
 
     fun levels(context: Context): StateFlow<Int> {
-        if (!initialized && context.packageName.endsWith(".crete")) {
+        if (!initialized && CreteBuild.active) {
             current.value = counterPrefs(context).getInt(LEVEL, 0)
             initialized = true
         }

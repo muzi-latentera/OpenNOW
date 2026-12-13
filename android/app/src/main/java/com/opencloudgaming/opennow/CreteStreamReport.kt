@@ -26,7 +26,7 @@ internal class CreteStreamReport {
         val count = samples
         val average = if (count > 0) total.toFloat() / count else 0f
         reset()
-        if (!context.packageName.endsWith(".crete") || count < 3 || average <= 0f) return
+        if (!CreteBuild.active || count < 3 || average <= 0f) return
         val intent = Intent(ACTION).setPackage(CRETEOS)
             .putExtra("sessionToken", token)
             .putExtra("endedAt", System.currentTimeMillis() / 1000L)
