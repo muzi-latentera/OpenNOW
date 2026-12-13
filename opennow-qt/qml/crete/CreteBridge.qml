@@ -170,6 +170,10 @@ Item {
                 bridge.endAndQuit("left-running")
             }
         }
+        function onSettingsRequested() {
+            CreteOS.setting("stats", bridge.statsShown)
+            CreteOS.setting("mute", bridge.muted)
+        }
         function onSetRequested(key, value) {
             if (key === "stats") {
                 bridge.showStats(value === true)

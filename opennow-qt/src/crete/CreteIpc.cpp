@@ -182,6 +182,8 @@ void CreteIpc::onReadyRead()
         if (type == u"cancel"_s) emit cancelRequested();
         else if (type == u"disconnect"_s) emit disconnectRequested(command.value(u"quitHost"_s).toBool());
         else if (type == u"set"_s) emit setRequested(command.value(u"key"_s).toString(), command.value(u"value"_s).toVariant());
+        else if (type == u"reveal"_s) uncloak();
+        else if (type == u"get"_s) emit settingsRequested();
     }
     if (m_readBuffer.size() > 64 * 1024) m_readBuffer.clear();
 }

@@ -22,6 +22,7 @@
 //   {"type":"disconnect","quitHost":bool}     true: Close game (release the cloud seat); false: leave it running
 //   {"type":"set","key":"stats"|"mute","value":bool}
 //   {"type":"get"}
+//   {"type":"reveal"}                         show our window now (a long queue: CreteOS hands over to it)
 //
 // Arguments besides --crete-ipc: --crete-title <game> (window title), --crete-icon <exe> (window icon).
 // Without --crete-ipc nothing here runs and OpenNOW behaves as upstream.
@@ -65,6 +66,7 @@ signals:
     void cancelRequested();
     void disconnectRequested(bool closeGame);
     void setRequested(const QString &key, const QVariant &value);
+    void settingsRequested();
 
 private:
     explicit CreteIpc(QObject *parent = nullptr) : QObject(parent) {}
