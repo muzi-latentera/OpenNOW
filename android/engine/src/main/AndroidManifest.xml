@@ -45,6 +45,11 @@
             android:process=":gfn"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|microphone" />
+        <!-- CreteOS's game menu reads and changes the stream's settings (CreteEngineControl). -->
+        <service
+            android:name="com.opencloudgaming.opennow.CreteEngineControlService"
+            android:process=":gfn"
+            android:exported="false" />
         <activity
             android:name="com.opencloudgaming.opennow.MainActivity"
             android:process=":gfn"

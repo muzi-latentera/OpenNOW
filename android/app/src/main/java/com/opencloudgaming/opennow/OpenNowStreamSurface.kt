@@ -1195,6 +1195,108 @@ internal fun StreamScreen(
                     },
                 )
             }
+            // CreteOS builds: the same settings, in CreteOS's own game menu (13 Dec). Each does what this
+            // screen's panel does for it.
+            CreteEngineControlBinding(
+                items = {
+                    // The engine's live state: this screen does not recompose while CreteOS's menu covers it.
+                    val live = viewModel.screenState.value
+                    val bitrate = live.activeStreamSettings?.maxBitrateMbps ?: live.settings.stream.maxBitrateMbps
+                    fun onOff(on: Boolean) = if (on) "On" else "Off"
+                    buildList {
+                        add(CreteEngineControl.Item("sound", "Game sound", CreteEngineControl.Kind.TOGGLE,
+                            onOff(!audioMuted), on = !audioMuted, icon = "sound"))
+                        if (microphoneRequested) add(CreteEngineControl.Item("mic", "Microphone", CreteEngineControl.Kind.TOGGLE,
+                            if (!microphonePermissionGranted) "Needs permission" else onOff(microphoneEnabled),
+                            on = microphoneEnabled && microphonePermissionGranted, icon = "mic"))
+                        add(CreteEngineControl.Item("bitrate", "Maximum bitrate", CreteEngineControl.Kind.STEP,
+                            "$bitrate Mbps", detail = "Lower it if the picture stutters on this network", icon = "speed"))
+                        add(CreteEngineControl.Item("stats", "Stream stats", CreteEngineControl.Kind.TOGGLE,
+                            onOff(statsVisible), detail = "Frame rate, ping and bitrate over the game", on = statsVisible, icon = "stats"))
+                        if (statsVisible) {
+                            add(CreteEngineControl.Item("statsStyle", "Stats style", CreteEngineControl.Kind.STEP,
+                                live.settings.streamStatsStyle.name, icon = "stats"))
+                            add(CreteEngineControl.Item("statsPosition", "Stats position", CreteEngineControl.Kind.STEP,
+                                live.settings.streamStatsPosition.name, icon = "stats"))
+                        }
+                        add(CreteEngineControl.Item("stretch", "Stretch to fill the screen", CreteEngineControl.Kind.TOGGLE,
+                            onOff(live.settings.stretchStreamToFit), on = live.settings.stretchStreamToFit, icon = "fit"))
+                        add(CreteEngineControl.Item("sharpen", "Sharpening", CreteEngineControl.Kind.TOGGLE,
+                            onOff(live.settings.stream.streamSharpeningEnabled), on = live.settings.stream.streamSharpeningEnabled,
+                            icon = "sharpen"))
+                        if (live.settings.stream.streamSharpeningEnabled) add(CreteEngineControl.Item("sharpenAmount",
+                            "Sharpening amount", CreteEngineControl.Kind.STEP,
+                            "${(live.settings.stream.streamSharpeningAmount * 100).toInt()} %", icon = "sharpen"))
+                        add(CreteEngineControl.Item("mouse", "Controller as mouse", CreteEngineControl.Kind.TOGGLE,
+                            onOff(controllerMouseEmulationEnabled), detail = "The stick moves the pointer for menus and launchers",
+                            on = controllerMouseEmulationEnabled, icon = "controller"))
+                        add(CreteEngineControl.Item("deadZone", "Stick dead zone", CreteEngineControl.Kind.STEP,
+                            "${(live.settings.physicalInput.stickDeadZone * 100).toInt()} %", icon = "controller"))
+                        add(CreteEngineControl.Item("vibration", "Vibration", CreteEngineControl.Kind.TOGGLE,
+                            onOff(live.settings.vibrationEnabled), on = live.settings.vibrationEnabled, icon = "vibration"))
+                        add(CreteEngineControl.Item("timer", "Session timer", CreteEngineControl.Kind.TOGGLE,
+                            onOff(live.settings.sessionCounterEnabled), on = live.settings.sessionCounterEnabled, icon = "timer"))
+                        add(CreteEngineControl.Item("keyboard", "Type in the game", CreteEngineControl.Kind.ACTION,
+                            detail = "Opens the keyboard over the game", icon = "keyboard", closesMenu = true))
+                        add(CreteEngineControl.Item("steam", "Steam menu", CreteEngineControl.Kind.ACTION,
+                            detail = "Steam's own overlay, in the cloud PC", icon = "steam", closesMenu = true))
+                        add(CreteEngineControl.Item("esc", "Send Esc", CreteEngineControl.Kind.ACTION, icon = "key", closesMenu = true))
+                        add(CreteEngineControl.Item("enter", "Send Enter", CreteEngineControl.Kind.ACTION, icon = "key", closesMenu = true))
+                        add(CreteEngineControl.Item("backspace", "Send Backspace", CreteEngineControl.Kind.ACTION, icon = "key", closesMenu = true))
+                    }
+                },
+                perform = { key, direction ->
+                    val live = viewModel.screenState.value
+                    when (key) {
+                        "sound" -> { audioMuted = !audioMuted; client.setAudioMuted(audioMuted) }
+                        "mic" -> if (!microphonePermissionGranted) {
+                            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            microphoneEnabled = !microphoneEnabled
+                            client.setMicrophoneEnabled(microphoneEnabled)
+                        }
+                        "bitrate" -> {
+                            val current = live.activeStreamSettings?.maxBitrateMbps ?: live.settings.stream.maxBitrateMbps
+                            val value = creteStep(current, direction, if (current < 10 || (current == 10 && direction < 0)) 1 else 5, 1..150)
+                            viewModel.changeInStreamBitrate(value)
+                            client.updateBitrateLimit(value * 1000)
+                        }
+                        "stats" -> {
+                            statsVisible = !statsVisible
+                            if (!statsVisible) { statusBarDragging = false; statusDrag = Offset.Zero }
+                            viewModel.updateSettings(live.settings.copy(showStatsOnLaunch = statsVisible))
+                        }
+                        "statsStyle" -> viewModel.updateSettings(live.settings.copy(streamStatsStyle = live.settings.streamStatsStyle.next()))
+                        "statsPosition" -> {
+                            statusDrag = Offset.Zero
+                            viewModel.updateSettings(live.settings.copy(
+                                streamStatsPosition = live.settings.streamStatsPosition.next(),
+                                streamStatsCustomX = null,
+                                streamStatsCustomY = null,
+                            ))
+                        }
+                        "stretch" -> viewModel.setStretchStreamToFit(!live.settings.stretchStreamToFit)
+                        "sharpen" -> viewModel.updateStreamSettings { it.copy(streamSharpeningEnabled = !it.streamSharpeningEnabled) }
+                        "sharpenAmount" -> viewModel.updateStreamSettings {
+                            it.copy(streamSharpeningAmount = creteStep((it.streamSharpeningAmount * 100).toInt(), direction, 10, 0..100) / 100f)
+                        }
+                        "mouse" -> setControllerMouseEmulation(!controllerMouseEmulationEnabled)
+                        "deadZone" -> {
+                            val percent = creteStep((live.settings.physicalInput.stickDeadZone * 100).toInt(), direction, 2, 0..40)
+                            val physicalInput = live.settings.physicalInput.copy(stickDeadZone = percent / 100f)
+                            client.updatePhysicalInputSettings(physicalInput)
+                            viewModel.updateSettings(live.settings.copy(physicalInput = physicalInput))
+                        }
+                        "vibration" -> viewModel.updateSettings(live.settings.copy(vibrationEnabled = !live.settings.vibrationEnabled))
+                        "timer" -> viewModel.updateSettings(live.settings.copy(sessionCounterEnabled = !live.settings.sessionCounterEnabled))
+                        "keyboard" -> openStreamKeyboard()
+                        "steam" -> { controlsOpen = false; client.openSteamMenu() }
+                        "esc" -> client.sendKeyCode(KeyEvent.KEYCODE_ESCAPE)
+                        "enter" -> client.sendKeyCode(KeyEvent.KEYCODE_ENTER)
+                        "backspace" -> client.sendKeyCode(KeyEvent.KEYCODE_DEL)
+                    }
+                },
+            )
             // Keep the decoded frame untouched when the Quick Menu is open. A full-screen
             // translucent wash over SurfaceViewRenderer looked like a stuck grey compositor
             // layer on physical devices; the panel has its own opaque fill and border.

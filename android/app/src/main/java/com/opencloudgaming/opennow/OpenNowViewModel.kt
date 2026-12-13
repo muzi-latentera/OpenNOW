@@ -3373,7 +3373,12 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                     if (CreteBuild.active && creteLaunchToken != null) {
                         val sameGame = numericLaunchAppId != null && activeConflict.appId == numericLaunchAppId
                         recordDebugEvent("queue", "CreteOS launch: ${if (sameGame) "resuming" else "replacing"} active session ${activeConflict.shortDebugId()}")
-                        viewModelScope.launch { if (sameGame) resumeActiveSession() else terminateActiveSessionAndStartNew() }
+                        // After this launch job has finished: both refuse to run while a launch is active.
+                        val deciding = launchJob
+                        viewModelScope.launch {
+                            deciding?.join()
+                            if (sameGame) resumeActiveSession() else terminateActiveSessionAndStartNew()
+                        }
                     }
                     return@runCatching null
                 }
