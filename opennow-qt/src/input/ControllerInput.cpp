@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "input/ControllerInput.h"
 #include "input/GenericHidInput.h"
 
@@ -11,6 +12,15 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+
+
+// CreteOS mode (src/crete/CreteIpc.h): CreteOS's game menu replaces OpenNOW's Guide overlay.
+// A property of the application, so this file stays free of the CreteOS channel (tests build it alone).
+static bool creteMode()
+{
+    const auto *application = QCoreApplication::instance();
+    return application && application->property("creteMode").toBool();
+}
 
 namespace {
 constexpr Sint16 axisPressThreshold = 18000;
@@ -800,7 +810,8 @@ void ControllerInput::handleButton(const SDL_GamepadButtonEvent &event, bool pre
         if (pressed) {
             if (slot.guideLatched) return;
             slot.guideLatched = true;
-            if (!m_shellCaptureEnabled && !m_inputSuspended)
+            // CreteOS mode: CreteOS's game menu (R4/Guide) replaces OpenNOW's overlay.
+            if (!m_shellCaptureEnabled && !m_inputSuspended && !creteMode())
                 emit localActionRequested(guideLocalAction);
         } else {
             slot.guideLatched = false;
@@ -823,7 +834,7 @@ void ControllerInput::handleButton(const SDL_GamepadButtonEvent &event, bool pre
                     && (slot.buttons & sessionChordButtons) == sessionChordButtons) {
                 slot.chordDeadline = 0;
                 slot.withheldButtons |= sessionChordButtons;
-                if (!m_shellCaptureEnabled && !m_inputSuspended)
+                if (!m_shellCaptureEnabled && !m_inputSuspended && !creteMode())
                     emit localActionRequested(guideLocalAction);
             } else if (chordButton && (slot.buttons & sessionChordButtons) == mask) {
                 slot.withheldButtons |= mask;

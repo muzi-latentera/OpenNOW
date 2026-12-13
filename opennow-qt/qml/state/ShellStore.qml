@@ -1019,7 +1019,9 @@ QtObject {
     property Timer autoUpdateCheckTimer: Timer {
         interval: root.lastAutoUpdateCheckMs === 0 ? 15000 : 60000
         repeat: true
-        running: root.ready && (root.settings.autoCheckForUpdates === true || root.settings.autoDownloadUpdates === true)
+        // CreteOS mode: never update over CreteOS's own build.
+        running: root.ready && !(typeof CreteOS !== "undefined" && CreteOS.enabled)
+            && (root.settings.autoCheckForUpdates === true || root.settings.autoDownloadUpdates === true)
         onTriggered: root.runAutomaticUpdates()
     }
 

@@ -399,6 +399,7 @@ qt_add_qml_module(opennow-qt
         qml/screens/UpdateScreen.qml
         qml/state/ShellStore.qml
         qml/state/SessionSetupProgress.qml
+        qml/crete/CreteBridge.qml
         qml/state/account/AccountServicesState.qml
         qml/state/account/QueueSelectorState.qml
         qml/state/catalog/ArtworkState.qml

@@ -1,3 +1,4 @@
+#include "crete/CreteIpc.h"
 #include "app/AppController.h"
 #include "app/ApplicationIcon.h"
 #include "app/platform/GraphicsDeviceSelection.h"
@@ -197,8 +198,11 @@ static int runApplicationSession(int argc, char *argv[], QString &restartExecuta
     applicationFont.setStyleStrategy(QFont::PreferAntialias);
     application.setFont(applicationFont);
     const auto arguments = application.arguments();
+    // CreteOS mode: CreteOS starts and owns this copy (its own instance, no opennow:// association).
+    const bool creteMode = CreteIpc::instance()->startFromArguments(arguments);
+    application.setProperty("creteMode", creteMode);
     SingleInstance singleInstance;
-    if (!arguments.contains(u"--allow-multiple-instances"_s)) {
+    if (!arguments.contains(u"--allow-multiple-instances"_s) && !creteMode) {
         const auto acquisition = singleInstance.acquire(arguments);
         if (acquisition == SingleInstance::Acquisition::Forwarded) return EXIT_SUCCESS;
         if (acquisition == SingleInstance::Acquisition::Failed) return EXIT_FAILURE;
@@ -213,7 +217,7 @@ static int runApplicationSession(int argc, char *argv[], QString &restartExecuta
 #endif
         application.quit();
     });
-    if (!controller.ensureDirectLaunchAssociation())
+    if (!creteMode && !controller.ensureDirectLaunchAssociation())
         qWarning("Could not register the opennow:// direct-launch association");
     FileOpenFilter fileOpenFilter(&controller);
     application.installEventFilter(&fileOpenFilter);
@@ -370,6 +374,7 @@ static int runApplicationSession(int argc, char *argv[], QString &restartExecuta
     std::optional<AcceptanceSession> acceptance(std::in_place, application, engine, controller,
                                                coreClient, arguments);
     engine.rootContext()->setContextProperty(u"AppController"_s, &controller);
+    engine.rootContext()->setContextProperty(u"CreteOS"_s, CreteIpc::instance());
     engine.rootContext()->setContextProperty(u"ControllerInput"_s, &controllerInput);
     engine.rootContext()->setContextProperty(u"ThumbnailGenerator"_s, &thumbnailGenerator);
     engine.rootContext()->setContextProperty(u"I18n"_s, &localization);
@@ -447,6 +452,8 @@ static int runApplicationSession(int argc, char *argv[], QString &restartExecuta
     }
 #endif
     if (acceptance->prepareWindow() != EXIT_SUCCESS) return EXIT_FAILURE;
+    // CreteOS mode: Main.qml starts hidden; cloak, title and icon before the window is first shown.
+    if (creteMode && rootWindow) CreteIpc::instance()->attachWindow(rootWindow);
     if (rootWindow && arguments.contains(u"--fullscreen"_s)) rootWindow->showFullScreen();
     else if (rootWindow && !rootWindow->isVisible()) rootWindow->show();
     const auto qmlReadyMs = startupTimer.elapsed();
@@ -489,6 +496,7 @@ static int runApplicationSession(int argc, char *argv[], QString &restartExecuta
     if (acceptance->startWorkload() != EXIT_SUCCESS) return EXIT_FAILURE;
 
     const auto exitCode = application.exec();
+    CreteIpc::instance()->finish(u"exited"_s);
     auto *qmlCoreClient = engine.rootContext()->contextProperty(u"CoreClient"_s).value<QObject *>();
     const auto requestedQuitCompleted = rootWindow && rootWindow->property("sessionQuitStopping").toBool()
         && rootWindow->property("applicationCloseConfirmed").toBool()

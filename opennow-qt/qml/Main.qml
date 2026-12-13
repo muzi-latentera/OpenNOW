@@ -17,7 +17,8 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 540
-    visible: true
+    // CreteOS mode: shown by C++ after it cloaks the window (until the first frame).
+    visible: !(typeof CreteOS !== "undefined" && CreteOS.enabled)
     visibility: ApplicationWindow.Windowed
     color: "black"
     title: qsTr("OpenNOW")
@@ -90,7 +91,11 @@ ApplicationWindow {
     readonly property Item consoleModalFocusOwner: !window.desktopSurfaceActive && clockSkewDialog.visible
         ? clockSkewDialog.contentItem : consoleSheetFocusOwner
     onConsoleModalFocusOwnerChanged: if (consoleModalFocusOwner) Qt.callLater(window.restoreConsoleModalFocus)
+    // CreteOS mode (qml/crete/CreteBridge.qml): CreteOS decides when this window closes.
+    CreteBridge { window: window }
+
     onClosing: event => {
+        if (typeof CreteOS !== "undefined" && CreteOS.enabled) return
         if (window.sessionQuitStopping && !applicationCloseConfirmed) {
             event.accepted = false
             return
