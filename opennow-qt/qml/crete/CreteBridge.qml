@@ -33,7 +33,27 @@ Item {
         return [
             {key: "stats", label: "Stream statistics", kind: "toggle", value: statsShown},
             {key: "mute", label: "Mute", kind: "toggle", value: muted},
+            {key: "microphone", label: "Microphone", kind: "toggle", value: ShellStore.microphoneEnabled === true},
+            {key: "antiAfk", label: "Anti-AFK", kind: "toggle", value: ShellStore.antiAfkEnabled === true},
+            {key: "frameGeneration", label: "Frame generation", kind: "toggle", value: frameGenerationOn()},
         ]
+    }
+
+    function frameGenerationOn() {
+        return String(ShellStore.settings.frameGenerationMode || "off") !== "off"
+    }
+
+    // The live settings OpenNOW can change by itself (its own shortcuts, a failed microphone): report them.
+    property bool lastMicrophone: false
+    property bool lastAntiAfk: false
+    property bool lastFrameGeneration: false
+    function reportLiveChanges() {
+        const microphone = ShellStore.microphoneEnabled === true
+        const antiAfk = ShellStore.antiAfkEnabled === true
+        const frameGeneration = frameGenerationOn()
+        if (microphone !== lastMicrophone) { lastMicrophone = microphone; CreteOS.setting("microphone", microphone) }
+        if (antiAfk !== lastAntiAfk) { lastAntiAfk = antiAfk; CreteOS.setting("antiAfk", antiAfk) }
+        if (frameGeneration !== lastFrameGeneration) { lastFrameGeneration = frameGeneration; CreteOS.setting("frameGeneration", frameGeneration) }
     }
 
     function quitNow() {
@@ -62,6 +82,7 @@ Item {
             helloSent = true
         }
         if (!helloSent) return
+        reportLiveChanges()
 
         // Things only the player can do in our window: CreteOS uncloaks it for them.
         // OpenNOW is showing its sign-in or account screen (not while a saved sign-in is restored).
@@ -171,8 +192,7 @@ Item {
             }
         }
         function onSettingsRequested() {
-            CreteOS.setting("stats", bridge.statsShown)
-            CreteOS.setting("mute", bridge.muted)
+            for (const item of bridge.settingsList()) CreteOS.setting(item.key, item.value)
         }
         function onSetRequested(key, value) {
             if (key === "stats") {
@@ -181,6 +201,14 @@ Item {
                 bridge.muted = value === true
                 ShellStore.sendNativeCommand("setAudioMuted", {muted: bridge.muted})
                 CreteOS.setting("mute", bridge.muted)
+            } else if (key === "microphone") {
+                // Reported by reportLiveChanges once OpenNOW's microphone request settles.
+                if ((value === true) !== (ShellStore.microphoneEnabled === true) && ShellStore.microphoneCanToggle)
+                    ShellStore.toggleMicrophone()
+            } else if (key === "antiAfk") {
+                ShellStore.antiAfkEnabled = value === true
+            } else if (key === "frameGeneration") {
+                if ((value === true) !== bridge.frameGenerationOn()) ShellStore.toggleFrameGeneration()
             }
         }
     }

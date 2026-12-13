@@ -20,7 +20,7 @@
 // CreteOS -> client
 //   {"type":"cancel"}                         stop starting (or the session) and exit
 //   {"type":"disconnect","quitHost":bool}     true: Close game (release the cloud seat); false: leave it running
-//   {"type":"set","key":"stats"|"mute","value":bool}
+//   {"type":"set","key":"stats"|"mute"|"microphone"|"antiAfk"|"frameGeneration","value":bool}
 //   {"type":"get"}
 //   {"type":"reveal"}                         show our window now (a long queue: CreteOS hands over to it)
 //
