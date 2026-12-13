@@ -86,7 +86,8 @@ internal enum class SetupTouchMouseChoice {
 internal fun setupSteps(): List<SetupStep> = SetupStep.entries.toList()
 
 internal fun shouldShowSetupFlow(settings: AppSettings): Boolean =
-    settings.setupFlowCompletedVersion < SETUP_FLOW_VERSION
+    // CreteOS builds: CreteOS sets each session's video and sound itself; no setup guide (13 Dec, S25).
+    !CreteBuild.active && settings.setupFlowCompletedVersion < SETUP_FLOW_VERSION
 
 /** Returning users only need to see the revised service notice, not redo their preferences. */
 internal fun isSetupUpgradeNotice(settings: AppSettings): Boolean =

@@ -150,6 +150,8 @@ enum class StreamStopOrigin {
     MinimizedQueueCancel,
     TvRemote,
     ExternalSwitch,
+    /** CreteOS ended the session (its game menu's End session, or Close on its Resume card). */
+    CreteOS,
 }
 
 internal class StreamSessionRecoveryTracker {
@@ -3177,6 +3179,21 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         launchJob = viewModelScope.launch {
             val auth = state.value.authSession ?: run {
                 recordDebugEvent("launch", "Play request ignored without an auth session game=${game.title}")
+                // A CreteOS launch before the first sign-in: the sign-in screen shows instead, and the same game
+                // starts once signed in, without going back to CreteOS to press Play again (13 Dec, S25).
+                val token = creteLaunchToken
+                if (CreteBuild.active && token != null) {
+                    creteSignInLaunchJob?.cancel()
+                    creteSignInLaunchJob = viewModelScope.launch {
+                        state.first { it.authSession != null || creteLaunchToken != token }
+                        if (creteLaunchToken == token && state.value.authSession != null) {
+                            recordDebugEvent("launch", "Signed in: starting the CreteOS launch game=${game.title}")
+                            armCreteLaunchCover()
+                            play(game, streamingBaseUrlOverride, skipPrintedWaste, skipStoreChoice,
+                                skipMembershipNotice, skipBatteryOptimizationPrompt, streamSettingsOverride)
+                        }
+                    }
+                }
                 return@launch
             }
             // Wait for active subscription fetch to finish so we have accurate membership info to allow resolutions
@@ -3349,6 +3366,14 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                             queuePosition = activeConflict.queuePosition,
                             queueAdActiveId = null,
                         )
+                    }
+                    // A CreteOS launch asks no question: Play on the same game continues its session (for example
+                    // after CreteOS restarted); Play on another game ends the old session and starts this one,
+                    // as Play does on a console (13 Dec, S25).
+                    if (CreteBuild.active && creteLaunchToken != null) {
+                        val sameGame = numericLaunchAppId != null && activeConflict.appId == numericLaunchAppId
+                        recordDebugEvent("queue", "CreteOS launch: ${if (sameGame) "resuming" else "replacing"} active session ${activeConflict.shortDebugId()}")
+                        viewModelScope.launch { if (sameGame) resumeActiveSession() else terminateActiveSessionAndStartNew() }
                     }
                     return@runCatching null
                 }
@@ -4281,10 +4306,41 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
      * "may still be running" (13 Dec, embedded engine).
      */
     internal fun onCreteClientClosed() {
-        if (creteLaunchToken != null && !creteLaunchStarted && state.value.streamStatus == "idle") {
+        // Also after a stream: a stop whose CloudMatch request failed never reported the end.
+        if (creteLaunchToken != null && state.value.streamStatus == "idle") {
             creteLaunchStarted = true
             publishCreteStreamEvent(started = false)
         }
+    }
+
+    /**
+     * CreteOS asked to end this GeForce NOW session (opennow://stop): end the cloud session, the same
+     * request as the stream's own exit, behind the plain loading screen so the store never shows while
+     * it ends. The activity closes itself once the client is idle (13 Dec, embedded engine).
+     */
+    /** Plain loading screen over the store until the queue, the stream or something needing the player shows. */
+    private fun armCreteLaunchCover() {
+        _creteLaunchCover.value = true
+        creteLaunchCoverJob?.cancel()
+        creteLaunchCoverJob = viewModelScope.launch {
+            withTimeoutOrNull(120_000L) {
+                state.first {
+                    it.page == AppPage.Stream || it.error != null || it.pendingStoreChoiceGame != null ||
+                        it.pendingPrintedWasteGame != null || it.pendingMembershipNotice != null ||
+                        it.pendingLaunchRecovery != null || it.pendingBatteryOptimizationLaunch != null ||
+                        it.authSession == null
+                }
+            }
+            _creteLaunchCover.value = false
+        }
+    }
+
+    private var creteSignInLaunchJob: kotlinx.coroutines.Job? = null
+
+    internal fun stopForCreteOS() {
+        creteLaunchCoverJob?.cancel()
+        _creteLaunchCover.value = true
+        stopStream(StreamStopOrigin.CreteOS)
     }
 
     fun recordNativeStreamState(message: String) {
@@ -4682,21 +4738,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         creteLaunchToken = intent.getStringExtra("CreteSessionToken")
             ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && CreteBuild.active }
         creteLaunchStarted = false
-        if (creteLaunchToken != null && CreteBuild.active) {
-            _creteLaunchCover.value = true
-            creteLaunchCoverJob?.cancel()
-            creteLaunchCoverJob = viewModelScope.launch {
-                withTimeoutOrNull(120_000L) {
-                    state.first {
-                        it.page == AppPage.Stream || it.error != null || it.pendingStoreChoiceGame != null ||
-                            it.pendingPrintedWasteGame != null || it.pendingMembershipNotice != null ||
-                            it.pendingLaunchRecovery != null || it.pendingBatteryOptimizationLaunch != null ||
-                            it.authSession == null
-                    }
-                }
-                _creteLaunchCover.value = false
-            }
-        }
+        if (creteLaunchToken != null && CreteBuild.active) armCreteLaunchCover()
         creteStreamReport.reset()
         val requestedVariant = game.variants.firstOrNull { it.id == id }
         play(requestedVariant?.let { game.withSelectedVariant(it.id) } ?: game,

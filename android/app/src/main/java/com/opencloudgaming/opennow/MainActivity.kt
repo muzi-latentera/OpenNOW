@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
     private var systemWallpaperWindowVisible: Boolean? = null
     private var startupDataReady = false
     private var pendingExternalLaunchIntent: Intent? = null
+    /** CreteOS ended the session (opennow://stop): close this screen once the client is idle. */
+    private var finishAfterCreteStop = false
     private var pendingLocalNetworkIntent: Intent? = null
     private val localNetworkPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -134,6 +136,10 @@ class MainActivity : ComponentActivity() {
             pendingExternalLaunchIntent = null
             viewModel.screenState.collect { state ->
                 viewModel.onCreteStreamState(state.streamStatus)
+                if (finishAfterCreteStop && state.streamStatus == "idle") {
+                    finishAfterCreteStop = false
+                    finish()
+                }
                 requestQueueNotificationPermissionIfNeeded(state)
                 queueStatusNotifier.update(state)
                 streamKeepAliveNotifier.update(state)
@@ -189,6 +195,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleExternalLaunchIntent(intent: Intent) {
+        if (CreteBuild.active && intent.data?.scheme == "opennow" && intent.data?.host == "stop") {
+            finishAfterCreteStop = true
+            viewModel.stopForCreteOS()
+            return
+        }
         if (isLocalTvPairUri(intent.data) && !hasAndroidLocalNetworkAccess()) {
             pendingLocalNetworkIntent = intent
             localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
