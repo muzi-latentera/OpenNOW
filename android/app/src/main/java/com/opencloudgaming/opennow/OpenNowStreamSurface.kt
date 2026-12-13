@@ -925,8 +925,13 @@ internal fun StreamScreen(
             null
         }
         networkWarningGate.update(candidate)?.let { warning ->
-            networkNotice = warning
-            networkNoticeSequence += 1
+            val showOwn = {
+                networkNotice = warning
+                networkNoticeSequence += 1
+            }
+            // Built into CreteOS: CreteOS's banner on the glasses, like its other notices (13 Dec).
+            if (CreteBuild.embedded) CreteEngineControl.postCreteNotice(context, "Unstable connection",
+                warning.message, showOwn) else showOwn()
         }
     }
     LaunchedEffect(networkNoticeSequence) {

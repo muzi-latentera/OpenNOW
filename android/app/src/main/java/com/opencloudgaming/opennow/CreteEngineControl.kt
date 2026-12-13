@@ -84,6 +84,21 @@ internal object CreteEngineControl {
         if (!sent) fallback()
     }
 
+    /** Show a notice as CreteOS's banner on the glasses; [fallback] shows this screen's own when CreteOS does not. */
+    fun postCreteNotice(context: android.content.Context, title: String, detail: String?, fallback: () -> Unit) {
+        val sent = runCatching {
+            context.sendOrderedBroadcast(Intent("io.latent.creteos.action.STREAM_NOTICE").setPackage(context.packageName)
+                .putExtra("title", title).putExtra("detail", detail).putExtra("warning", true),
+                "io.latent.creteos.permission.STREAM_STATS",
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: android.content.Context, i: Intent) {
+                        if (resultCode != android.app.Activity.RESULT_OK) fallback()
+                    }
+                }, Handler(Looper.getMainLooper()), android.app.Activity.RESULT_CANCELED, null, null)
+        }.isSuccess
+        if (!sent) fallback()
+    }
+
     fun state(): Bundle = Bundle().apply {
         val current = controller
         putBoolean(KEY_ACTIVE, current != null)
