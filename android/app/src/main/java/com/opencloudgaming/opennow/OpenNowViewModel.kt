@@ -4302,7 +4302,8 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
     }
 
     internal fun onCreteStreamState(status: String) {
-        if (status == "streaming") publishCreteStreamEvent(started = true)
+        // Built in, the first video frame says it (onCreteFirstFrame); the separate app keeps the connection.
+        if (status == "streaming" && !CreteBuild.embedded) publishCreteStreamEvent(started = true)
     }
 
     /**
@@ -4341,6 +4342,35 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private var creteSignInLaunchJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Built into CreteOS: a CreteOS launch is under way and nothing here needs the player yet (finding, queueing,
+     * connecting or ending a session). The window is then see-through and draws nothing, so CreteOS's own launch
+     * cover beneath it is what the player sees (owner, 13 Dec: it should feel like part of CreteOS).
+     */
+    internal val creteSeeThrough: StateFlow<Boolean> by lazy {
+        combine(state, _creteLaunchCover, _creteFrameShown) { s, cover, frame -> creteWaiting(s, cover, frame) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    }
+
+    /** The current CreteOS launch has shown its first video frame (see-through ends; CreteOS is told it runs). */
+    private val _creteFrameShown = MutableStateFlow(false)
+
+    internal fun onCreteFirstFrame() {
+        if (_creteFrameShown.value) return
+        _creteFrameShown.value = true
+        // Built in: CreteOS's cover stays up until there is video, not just a connection (13 Dec).
+        if (CreteBuild.embedded) publishCreteStreamEvent(started = true)
+    }
+
+    private fun creteWaiting(s: OpenNowUiState, cover: Boolean, frameShown: Boolean): Boolean {
+        if (!CreteBuild.embedded || s.authSession == null || s.error != null) return false
+        if (s.pendingStoreChoiceGame != null || s.pendingPrintedWasteGame != null || s.pendingMembershipNotice != null ||
+            s.pendingLaunchRecovery != null || s.pendingBatteryOptimizationLaunch != null) return false
+        return if (s.page == AppPage.Stream) {
+            cover || (creteLaunchToken != null && !frameShown && s.streamStatus in setOf("queue", "connecting", "streaming"))
+        } else cover
+    }
 
     internal fun stopForCreteOS() {
         creteLaunchCoverJob?.cancel()
@@ -4743,7 +4773,10 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         creteLaunchToken = intent.getStringExtra("CreteSessionToken")
             ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && CreteBuild.active }
         creteLaunchStarted = false
-        if (creteLaunchToken != null && CreteBuild.active) armCreteLaunchCover()
+        if (creteLaunchToken != null && CreteBuild.active) {
+            _creteFrameShown.value = false
+            armCreteLaunchCover()
+        }
         creteStreamReport.reset()
         val requestedVariant = game.variants.firstOrNull { it.id == id }
         play(requestedVariant?.let { game.withSelectedVariant(it.id) } ?: game,

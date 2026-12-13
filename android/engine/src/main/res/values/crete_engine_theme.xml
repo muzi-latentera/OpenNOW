@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Built into CreteOS: the window starts translucent, so CreteOS's own launch cover (beneath, on the same display)
+      stays in view while a session is found, queued and connected. The activity turns opaque once there is
+      something of its own to show (the stream, sign-in, an error): MainActivity.applyCreteSeeThrough.
+    -->
+    <style name="Theme.CreteEngine" parent="Theme.OpenNOW">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

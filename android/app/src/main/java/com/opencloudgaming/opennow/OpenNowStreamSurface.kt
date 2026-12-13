@@ -232,7 +232,10 @@ internal fun StreamScreen(
         suppressedByPhysicalController = touchControlsSuppressedByPhysicalController,
         physicalMouseConnected = physicalMouseConnected,
         allowWithPhysicalMouse = showTouchControlsWithPhysicalMouse || keyboardModeEnabled,
-    ) && !nativeTouchActive && (!nativeTouchProvisionedForSession || keyboardModeEnabled)
+    ) && !nativeTouchActive && (!nativeTouchProvisionedForSession || keyboardModeEnabled) &&
+        // Built into CreteOS: a console played with a controller; on-screen controls never show (13 Dec, S25:
+        // they covered the game on the glasses whenever the controller reconnected).
+        !CreteBuild.embedded
     val touchControlsShortcutAvailable = touchControlsShortcutEnabled && touchControlsVisible
     val virtualGamepadVisible = touchControlsVisible && !keyboardModeEnabled
     val touchMouseActive = touchMouseEnabledForStream(
@@ -1297,6 +1300,7 @@ internal fun StreamScreen(
                     }
                 },
             )
+            LaunchedEffect(initialVideoFrameRendered) { if (initialVideoFrameRendered) viewModel.onCreteFirstFrame() }
             // Keep the decoded frame untouched when the Quick Menu is open. A full-screen
             // translucent wash over SurfaceViewRenderer looked like a stuck grey compositor
             // layer on physical devices; the panel has its own opaque fill and border.

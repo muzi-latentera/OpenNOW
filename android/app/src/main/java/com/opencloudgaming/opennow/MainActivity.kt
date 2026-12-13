@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
             viewModel.setAndroidPictureInPictureActive(isAndroidPictureInPictureActive())
             pendingExternalLaunchIntent?.let(::handleExternalLaunchIntent)
             pendingExternalLaunchIntent = null
+            if (CreteBuild.embedded) launch { viewModel.creteSeeThrough.collect(::applyCreteSeeThrough) }
             viewModel.screenState.collect { state ->
                 viewModel.onCreteStreamState(state.streamStatus)
                 if (finishAfterCreteStop && state.streamStatus == "idle") {
@@ -258,7 +259,32 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    /** Whether the window is see-through for CreteOS's launch cover (Theme.CreteEngine starts that way). */
+    private var creteSeeThroughApplied: Boolean? = null
+    private val creteCancelHold = Runnable { if (creteSeeThroughApplied == true) viewModel.stopForCreteOS() }
+
+    private fun applyCreteSeeThrough(seeThrough: Boolean) {
+        if (!CreteBuild.embedded || creteSeeThroughApplied == seeThrough) return
+        creteSeeThroughApplied = seeThrough
+        if (!seeThrough) window.decorView.removeCallbacks(creteCancelHold)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) setTranslucent(seeThrough)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // See-through for CreteOS's launch cover: nothing of this screen is visible, so it takes no input. Holding
+        // B (or Back) for 1.2 s cancels, as on CreteOS's own cover.
+        if (creteSeeThroughApplied == true) {
+            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_B || event.keyCode == KeyEvent.KEYCODE_BACK ||
+                event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    window.decorView.removeCallbacks(creteCancelHold)
+                    window.decorView.postDelayed(creteCancelHold, 1_200L)
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    window.decorView.removeCallbacks(creteCancelHold)
+                }
+            }
+            return !event.isAndroidVolumeKey()
+        }
         mascotActivity.onKey(event)
         if (streamSystemUiActive && event.action == KeyEvent.ACTION_DOWN && event.shouldReapplyStreamSystemUi()) {
             enforceStreamSystemUiFromInput()
