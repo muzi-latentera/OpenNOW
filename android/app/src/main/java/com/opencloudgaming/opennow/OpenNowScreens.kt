@@ -280,6 +280,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -560,21 +562,41 @@ fun OpenNowApp(
     CompositionLocalProvider(LocalDemoMode provides actualState.settings.demoMode) {
         // Built into CreteOS and waiting: draw nothing, CreteOS's launch cover shows through (creteSeeThrough).
         val seeThrough by viewModel.creteSeeThrough.collectAsStateWithLifecycle()
-        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()
-            .then(if (seeThrough) androidx.compose.ui.Modifier.alpha(0f) else androidx.compose.ui.Modifier)) {
-            OpenNowAppContent(viewModel, state, onMicrophoneCaptureActiveChange)
-            // CreteOS build: a CreteOS launch shows a plain loading screen, not the store, until the
-            // queue or stream appears (13 Dec: the store, with an advert, showed before every game).
-            val creteCover by viewModel.creteLaunchCover.collectAsStateWithLifecycle()
-            if (creteCover && state.page != AppPage.Stream && !seeThrough) {
-                androidx.compose.foundation.layout.Box(
-                    androidx.compose.ui.Modifier.fillMaxSize()
-                        .background(androidx.compose.ui.graphics.Color(0xFF05070B)),
-                    contentAlignment = androidx.compose.ui.Alignment.Center,
-                ) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        color = androidx.compose.ui.graphics.Color(0xFFE8BE75),
-                    )
+        val returning by viewModel.creteCoverStreamReturn.collectAsStateWithLifecycle()
+        val returnArtwork by viewModel.creteReturnArtwork.collectAsStateWithLifecycle()
+        val context = LocalContext.current
+        // Decode before the stream ends. Android can leave the shell's task stopped
+        // even when the stream window becomes transparent.
+        val returnPainter = returnArtwork?.let { source ->
+            val request = remember(context, source) {
+                ImageRequest.Builder(context).data(source).size(1280, 800).build()
+            }
+            rememberAsyncImagePainter(request)
+        }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().alpha(if (seeThrough || returning) 0f else 1f)) {
+                OpenNowAppContent(viewModel, state, onMicrophoneCaptureActiveChange)
+                val creteCover by viewModel.creteLaunchCover.collectAsStateWithLifecycle()
+                if (creteCover && state.page != AppPage.Stream && !seeThrough) {
+                    Box(
+                        Modifier.fillMaxSize().background(Color(0xFF05070B)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = Color(0xFFE8BE75))
+                    }
+                }
+            }
+            if (returning) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF05070B)), contentAlignment = Alignment.Center) {
+                    state.streamGame?.title?.let { Text(it, color = Color.White) }
+                    if (returnPainter != null) {
+                        Image(
+                            painter = returnPainter,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
                 }
             }
         }

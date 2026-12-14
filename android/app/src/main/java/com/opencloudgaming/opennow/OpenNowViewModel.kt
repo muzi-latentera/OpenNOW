@@ -509,6 +509,8 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
     private val _creteReturnAfterStream = MutableStateFlow(false)
     internal val creteReturnAfterStream: StateFlow<Boolean> = _creteReturnAfterStream
     private val creteVideoInterrupted = MutableStateFlow(false)
+    private val _creteReturnArtwork = MutableStateFlow<String?>(null)
+    internal val creteReturnArtwork: StateFlow<String?> = _creteReturnArtwork
     /** A CreteOS launch is starting: cover the store until the queue/stream page or a question appears. */
     val creteLaunchCover: kotlinx.coroutines.flow.StateFlow<Boolean> = _creteLaunchCover
     private var creteLaunchCoverJob: kotlinx.coroutines.Job? = null
@@ -4379,6 +4381,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         val token = intent.getStringExtra("CreteSessionToken")
             ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && CreteBuild.active } ?: return
         creteLaunchToken = token
+        _creteReturnArtwork.value = intent.getStringExtra("CreteReturnArtwork")
         creteLaunchStarted = false
         val showing = if (CreteBuild.embedded) _creteFrameShown.value else state.value.streamStatus == "streaming"
         if (showing) publishCreteStreamEvent(started = true)
@@ -4390,11 +4393,16 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
      * cover beneath it is what the player sees (owner, 13 Dec: it should feel like part of CreteOS).
      */
     internal val creteSeeThrough: StateFlow<Boolean> by lazy {
-        combine(state, _creteLaunchCover, _creteFrameShown, creteReturnAfterStream, creteVideoInterrupted) {
-            s, cover, frame, returning, interrupted ->
-            returning || (interrupted && s.error == null) || creteWaiting(s, cover, frame)
+        combine(state, _creteLaunchCover, _creteFrameShown, creteCoverStreamReturn) { s, cover, frame, returning ->
+            !returning && creteWaiting(s, cover, frame)
         }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    }
+
+    internal val creteCoverStreamReturn: StateFlow<Boolean> by lazy {
+        combine(state, creteReturnAfterStream, creteVideoInterrupted) { s, returning, interrupted ->
+            returning || (interrupted && s.error == null)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     }
 
     /** The current CreteOS launch has shown its first video frame (see-through ends; CreteOS is told it runs). */
@@ -4828,6 +4836,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         creteVideoInterrupted.value = false
         creteLaunchToken = intent.getStringExtra("CreteSessionToken")
             ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && CreteBuild.active }
+        _creteReturnArtwork.value = intent.getStringExtra("CreteReturnArtwork").takeIf { creteLaunchToken != null }
         creteLaunchStarted = false
         if (creteLaunchToken != null && CreteBuild.active) {
             _creteFrameShown.value = false
