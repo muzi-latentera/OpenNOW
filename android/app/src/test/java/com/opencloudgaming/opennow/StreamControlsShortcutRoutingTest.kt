@@ -85,6 +85,11 @@ class StreamControlsShortcutRoutingTest {
         assertFalse(NativeStreamInputRouter.shouldTrackControllerStartHold(
             KeyEvent.KEYCODE_DPAD_UP, controllerInputDevice = true, streamUiActive = false,
         ))
+        // Built into CreteOS: Start is a game button, so a hold never opens the stream menu.
+        assertFalse(NativeStreamInputRouter.shouldTrackControllerStartHold(
+            KeyEvent.KEYCODE_BUTTON_START, controllerInputDevice = true, streamUiActive = false,
+            startMenuEnabled = false,
+        ))
     }
 
     @Test

@@ -259,6 +259,19 @@ object NativeStreamInputRouter {
     private var captureAllTouch = false
     @Volatile
     private var systemMenuHandler: (() -> Unit)? = null
+
+    /**
+     * Whether holding a controller's Start opens the stream menu. CreteOS's built-in clients turn this off:
+     * Start is a game button there (Onimusha skips a cutscene by holding it) and CreteOS's own game menu opens
+     * from its controller chord (L3+R3, L4+R4) instead. Owner, 14 Dec 2026.
+     */
+    @Volatile
+    private var controllerStartMenuEnabled = true
+
+    fun setControllerStartMenuEnabled(enabled: Boolean) {
+        controllerStartMenuEnabled = enabled
+        if (!enabled) cancelControllerMenuHold()
+    }
     @Volatile
     private var controllerKeyboardHandler: (() -> Unit)? = null
     private val controllerKeyboardShortcut = ControllerKeyboardShortcut()
@@ -706,7 +719,8 @@ object NativeStreamInputRouter {
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START && controllerInputDevice) {
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 &&
-                    shouldTrackControllerStartHold(event.keyCode, controllerInputDevice, streamUiActive)
+                    shouldTrackControllerStartHold(event.keyCode, controllerInputDevice, streamUiActive,
+                        controllerStartMenuEnabled)
                 ) {
                     consumedControllerMenuHoldDeviceId = null
                     cancelControllerMenuHold()
@@ -852,7 +866,8 @@ object NativeStreamInputRouter {
         keyCode: Int,
         controllerInputDevice: Boolean,
         streamUiActive: Boolean,
-    ): Boolean = keyCode == KeyEvent.KEYCODE_BUTTON_START && controllerInputDevice && !streamUiActive
+        startMenuEnabled: Boolean = true,
+    ): Boolean = startMenuEnabled && keyCode == KeyEvent.KEYCODE_BUTTON_START && controllerInputDevice && !streamUiActive
 
     internal fun shouldSendBackAsEscape(
         enabled: Boolean,

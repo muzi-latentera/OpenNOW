@@ -578,6 +578,7 @@ internal fun StreamScreen(
             NativeStreamInputRouter.setSystemBackHandler(null)
             NativeStreamInputRouter.setAndroidTvProfile(false)
             NativeStreamInputRouter.setStreamMenuShortcut(DEFAULT_ANDROID_STREAM_MENU_SHORTCUT)
+            NativeStreamInputRouter.setControllerStartMenuEnabled(true)
             NativeStreamInputRouter.setBackAsEscape(false)
             NativeStreamInputRouter.setStreamUiActive(false)
             NativeStreamInputRouter.setTouchControllerVisible(false)
@@ -595,8 +596,11 @@ internal fun StreamScreen(
 
     LaunchedEffect(streamReady, streamOverlayOpen, streamGuideOpen, streamGuideStep, touchLayoutEditing) {
         NativeStreamInputRouter.setStreamUiActive(streamReady && streamOverlayOpen)
-        // Built into CreteOS: hold Start and Back open CreteOS's game menu, whose Stream settings hold this panel's
-        // settings and whose End session replaces the exit dialog (owner, 13 Dec).
+        // Built into CreteOS: Back (not a controller button) opens CreteOS's game menu, whose Stream settings hold
+        // this panel's settings and whose End session replaces the exit dialog (owner, 13 Dec).
+        // Start is a game button (Onimusha skips a cutscene by holding it), so holding it does nothing here;
+        // CreteOS's menu opens from its own controller chord (owner, 14 Dec).
+        NativeStreamInputRouter.setControllerStartMenuEnabled(!CreteBuild.embedded)
         NativeStreamInputRouter.setSystemMenuHandler {
             if (CreteBuild.embedded) CreteEngineControl.requestCreteMenu(context) { openControls("input-shortcut") }
             else openControls("input-shortcut")
