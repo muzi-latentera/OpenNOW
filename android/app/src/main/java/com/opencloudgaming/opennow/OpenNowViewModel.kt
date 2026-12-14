@@ -508,6 +508,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
     private val _creteLaunchCover = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val _creteReturnAfterStream = MutableStateFlow(false)
     internal val creteReturnAfterStream: StateFlow<Boolean> = _creteReturnAfterStream
+    private val creteVideoInterrupted = MutableStateFlow(false)
     /** A CreteOS launch is starting: cover the store until the queue/stream page or a question appears. */
     val creteLaunchCover: kotlinx.coroutines.flow.StateFlow<Boolean> = _creteLaunchCover
     private var creteLaunchCoverJob: kotlinx.coroutines.Job? = null
@@ -517,6 +518,18 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         if (CreteBuild.embedded && creteLaunchToken != null && creteLaunchStarted) {
             _creteReturnAfterStream.value = true
         }
+    }
+
+    internal fun setCreteVideoInterrupted(interrupted: Boolean) {
+        if (!CreteBuild.embedded || !creteLaunchStarted || creteVideoInterrupted.value == interrupted) return
+        if (!interrupted && state.value.streamStatus == "stopping") return
+        val token = creteLaunchToken ?: return
+        val event = Intent("io.latent.creteos.action.GFN_SESSION")
+            .setPackage("io.latent.creteos")
+            .putExtra("sessionToken", token)
+            .putExtra("videoInterrupted", interrupted)
+        getApplication<Application>().sendBroadcast(event, CreteStreamReport.PERMISSION)
+        creteVideoInterrupted.value = interrupted
     }
 
     private fun publishCreteStreamEvent(started: Boolean) {
@@ -3628,6 +3641,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
         if (boosteroid?.active == true) return boosteroid.stop()
         val beforeStop = state.value
         if (beforeStop.streamStatus == "stopping") return
+        if (origin != StreamStopOrigin.ExternalSwitch) setCreteVideoInterrupted(true)
         streamSessionRecoveryTracker.reset()
         nvstAttachmentResumeGate.reset()
         val completedSessionReport = finishSessionReport()
@@ -4252,7 +4266,10 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
     }
 
     internal fun markStreamVideoRecovered() {
-        if (state.value.isNativeStreamReady()) streamSessionRecoveryTracker.reset()
+        if (state.value.isNativeStreamReady()) {
+            streamSessionRecoveryTracker.reset()
+            setCreteVideoInterrupted(false)
+        }
     }
 
     fun setAndroidPictureInPictureActive(active: Boolean) {
@@ -4373,8 +4390,9 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
      * cover beneath it is what the player sees (owner, 13 Dec: it should feel like part of CreteOS).
      */
     internal val creteSeeThrough: StateFlow<Boolean> by lazy {
-        combine(state, _creteLaunchCover, _creteFrameShown, creteReturnAfterStream) { s, cover, frame, returning ->
-            returning || creteWaiting(s, cover, frame)
+        combine(state, _creteLaunchCover, _creteFrameShown, creteReturnAfterStream, creteVideoInterrupted) {
+            s, cover, frame, returning, interrupted ->
+            returning || (interrupted && s.error == null) || creteWaiting(s, cover, frame)
         }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     }
@@ -4406,6 +4424,9 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
 
     fun recordNativeStreamState(message: String) {
         recordDebugEvent("native", "state=$message session=${state.value.streamSession?.shortDebugId().orEmpty()}")
+        if (message == "ICE_DISCONNECTED" || message == "ICE_FAILED" ||
+            message.startsWith("Reconnecting ") || message == "Recovering cloud session"
+        ) setCreteVideoInterrupted(true)
     }
 
     fun recordLocalVideoTransportFallback(reason: String, fallbackSettings: StreamSettings) {
@@ -4691,6 +4712,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                 val normalizedError = normalizeLaunchError(error, game?.title)
                 val forgetActiveSession = shouldForgetActiveSessionAfterResumeFailure(error)
                 if (cloudEnded) prepareEmbeddedCreteReturn()
+                else setCreteVideoInterrupted(false)
                 _state.update {
                     it.copy(
                         error = if (cloudEnded && creteLaunchToken != null) null else normalizedError,
@@ -4803,6 +4825,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         _creteReturnAfterStream.value = false
+        creteVideoInterrupted.value = false
         creteLaunchToken = intent.getStringExtra("CreteSessionToken")
             ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && CreteBuild.active }
         creteLaunchStarted = false

@@ -418,6 +418,7 @@ internal fun StreamScreen(
             },
             onStats = {
                 streamStats = it
+                if (streamState == "Streaming" && (it.fps ?: 0) > 0) viewModel.setCreteVideoInterrupted(false)
                 it.fps?.takeIf { fps -> fps in 1..1000 }?.let { fps ->
                     fpsSamples = (fpsSamples + fps).takeLast(300)
                     if (counterLevel > 0) counterSampleAt = android.os.SystemClock.elapsedRealtime()
