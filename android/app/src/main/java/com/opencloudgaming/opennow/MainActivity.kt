@@ -44,6 +44,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -134,7 +136,15 @@ class MainActivity : ComponentActivity() {
             viewModel.setAndroidPictureInPictureActive(isAndroidPictureInPictureActive())
             pendingExternalLaunchIntent?.let(::handleExternalLaunchIntent)
             pendingExternalLaunchIntent = null
-            if (CreteBuild.embedded) launch { viewModel.creteSeeThrough.collect(::applyCreteSeeThrough) }
+            if (CreteBuild.embedded) {
+                launch { viewModel.creteSeeThrough.collect(::applyCreteSeeThrough) }
+                launch {
+                    combine(viewModel.screenState, viewModel.creteReturnAfterStream) { state, returning ->
+                        returning && state.streamStatus == "idle"
+                    }.first { it }
+                    if (!isFinishing) finish()
+                }
+            }
             viewModel.screenState.collect { state ->
                 viewModel.onCreteStreamState(state.streamStatus)
                 if (finishAfterCreteStop && state.streamStatus == "idle") {

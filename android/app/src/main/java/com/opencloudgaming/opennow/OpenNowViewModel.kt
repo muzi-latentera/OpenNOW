@@ -506,10 +506,18 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
     private var creteLaunchToken: String? = null
     private var creteLaunchStarted = false
     private val _creteLaunchCover = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val _creteReturnAfterStream = MutableStateFlow(false)
+    internal val creteReturnAfterStream: StateFlow<Boolean> = _creteReturnAfterStream
     /** A CreteOS launch is starting: cover the store until the queue/stream page or a question appears. */
     val creteLaunchCover: kotlinx.coroutines.flow.StateFlow<Boolean> = _creteLaunchCover
     private var creteLaunchCoverJob: kotlinx.coroutines.Job? = null
     private val creteStreamReport = CreteStreamReport()
+
+    private fun prepareEmbeddedCreteReturn() {
+        if (CreteBuild.embedded && creteLaunchToken != null && creteLaunchStarted) {
+            _creteReturnAfterStream.value = true
+        }
+    }
 
     private fun publishCreteStreamEvent(started: Boolean) {
         val token = creteLaunchToken ?: return
@@ -3646,6 +3654,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                 runCatching { sessionRepository.stopSession(auth.tokens.idToken ?: auth.tokens.accessToken, session, streamSettings) }
                     .onSuccess {
                         sessionTimerAnchorStore.clear(session.sessionId)
+                        if (origin != StreamStopOrigin.ExternalSwitch) prepareEmbeddedCreteReturn()
                         publishCreteStreamEvent(started = false)
                         recordDebugEvent("stream", "Stopped cloud session ${session.shortDebugId()}")
                     }
@@ -4364,7 +4373,9 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
      * cover beneath it is what the player sees (owner, 13 Dec: it should feel like part of CreteOS).
      */
     internal val creteSeeThrough: StateFlow<Boolean> by lazy {
-        combine(state, _creteLaunchCover, _creteFrameShown) { s, cover, frame -> creteWaiting(s, cover, frame) }
+        combine(state, _creteLaunchCover, _creteFrameShown, creteReturnAfterStream) { s, cover, frame, returning ->
+            returning || creteWaiting(s, cover, frame)
+        }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     }
 
@@ -4679,6 +4690,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
                 val cloudEnded = shouldForgetActiveSessionAfterResumeFailure(error)
                 val normalizedError = normalizeLaunchError(error, game?.title)
                 val forgetActiveSession = shouldForgetActiveSessionAfterResumeFailure(error)
+                if (cloudEnded) prepareEmbeddedCreteReturn()
                 _state.update {
                     it.copy(
                         error = if (cloudEnded && creteLaunchToken != null) null else normalizedError,
@@ -4790,6 +4802,7 @@ class OpenNowViewModel(application: Application) : AndroidViewModel(application)
             }
             return
         }
+        _creteReturnAfterStream.value = false
         creteLaunchToken = intent.getStringExtra("CreteSessionToken")
             ?.takeIf { it.matches(Regex("[0-9a-f-]{36}")) && CreteBuild.active }
         creteLaunchStarted = false
