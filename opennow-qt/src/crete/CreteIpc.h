@@ -57,6 +57,8 @@ public:
     Q_INVOKABLE void attention(const QString &reason);
     Q_INVOKABLE void error(const QString &message);
     Q_INVOKABLE void setting(const QString &key, const QVariant &value);
+    /** The stream's own figures every few seconds (CreteOS keeps the last ones as the game's last stream). */
+    Q_INVOKABLE void stats(const QVariantMap &figures);
     Q_INVOKABLE void ended(const QString &reason, const QString &message = {});
 
     // CreteOS mode: an unhandled crash writes a minidump to <data>/crash/ (OPENNOW_DATA_DIR), so

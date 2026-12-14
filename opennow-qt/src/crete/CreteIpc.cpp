@@ -190,6 +190,14 @@ void CreteIpc::error(const QString &message)
     if (m_enabled && !message.isEmpty()) send({{u"type"_s, u"error"_s}, {u"message"_s, message.left(300)}});
 }
 
+void CreteIpc::stats(const QVariantMap &figures)
+{
+    if (!m_enabled) return;
+    QJsonObject message = QJsonObject::fromVariantMap(figures);
+    message.insert(u"type"_s, u"stats"_s);
+    send(message);
+}
+
 void CreteIpc::setting(const QString &key, const QVariant &value)
 {
     if (m_enabled) send({{u"type"_s, u"setting"_s}, {u"key"_s, key}, {u"value"_s, QJsonValue::fromVariant(value)}});

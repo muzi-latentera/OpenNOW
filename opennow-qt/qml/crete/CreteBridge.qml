@@ -178,6 +178,25 @@ Item {
 
     Timer { interval: 200; repeat: true; running: bridge.active && !bridge.finished; onTriggered: bridge.tick() }
 
+    // The stream's figures every 5 s, for the game page's "Last measured streams" in CreteOS.
+    Timer {
+        interval: 5000; repeat: true; running: bridge.active && !bridge.finished
+        onTriggered: bridge.reportFigures()
+    }
+    function reportFigures() {
+        const live = ShellStore.streamer || ({})
+        if (live.status !== "streaming") return
+        const number = value => { const n = Number(value); return isFinite(n) && n >= 0 ? n : undefined }
+        const figures = {}
+        const put = (key, value) => { const n = number(value); if (n !== undefined) figures[key] = n }
+        put("fps", live.framesPerSecond)
+        put("latencyMs", live.latencyMs !== undefined ? live.latencyMs : live.pingMs)
+        put("lossPercent", ShellStore.connectionHealth.lastLoss)
+        put("bitrateMbps", live.receiveBitrateMbps !== undefined ? live.receiveBitrateMbps : live.bitrateMbps)
+        put("framesLost", (ShellStore.streamDropCounts || {}).videoDropCount)
+        if (Object.keys(figures).length > 0) CreteOS.stats(figures)
+    }
+
     // A stop that never settles must not keep CreteOS waiting.
     Timer {
         id: stopDeadline
